@@ -205,7 +205,7 @@ func TestFlappingIsReportedOncePerDayPerAgent(t *testing.T) {
 	clock := newClock()
 	dir := t.TempDir()
 	m := newMonitor(t, dir, clock, monitor.Options{
-		FlapWindow: 300 * time.Second, FlapThreshold: 5,
+		FlapWindow: 60 * time.Second, FlapThreshold: 5,
 	})
 	for index := 0; index < 4; index++ {
 		m.NoteAgentDisconnect(disconnectOf("agt_1", "Windows-PC"))
@@ -261,6 +261,21 @@ func TestFlappingIsReportedOncePerDayPerAgent(t *testing.T) {
 	}
 	if records[1].Key != "flap:agt_1" {
 		t.Fatalf("类别键 = %q，应为按主机的 flap:agt_1", records[1].Key)
+	}
+}
+
+// TestSlowReconnectsAreNotAFlap：正常使用里的重连（换网、宿主短重连）会在 300 秒
+// 里攒出 5 次，但不是风暴。窗口 60 秒只认“平均 12 秒断一次”那种重连循环。
+func TestSlowReconnectsAreNotAFlap(t *testing.T) {
+	clock := newClock()
+	dir := t.TempDir()
+	m := newMonitor(t, dir, clock, monitor.Options{})
+	for index := 0; index < 10; index++ {
+		m.NoteAgentDisconnect(disconnectOf("agt_1", "Windows-PC"))
+		clock.advance(70)
+	}
+	if records := readRecords(t, dir); len(records) != 0 {
+		t.Fatalf("70 秒一次的正常重连不该告警：%+v", records)
 	}
 }
 
@@ -323,7 +338,7 @@ func TestAHealthyConnectionEndsTheFlapEpisode(t *testing.T) {
 	clock := newClock()
 	dir := t.TempDir()
 	m := newMonitor(t, dir, clock, monitor.Options{
-		FlapWindow: 300 * time.Second, FlapThreshold: 5,
+		FlapWindow: 60 * time.Second, FlapThreshold: 5,
 	})
 	for index := 0; index < 5; index++ {
 		m.NoteAgentDisconnect(disconnectOf("agt_1", "Windows-PC"))
@@ -357,12 +372,41 @@ func TestAHealthyConnectionEndsTheFlapEpisode(t *testing.T) {
 	}
 }
 
+// TestShortHealthyRunDoesNotEndTheEpisode：90 秒的存续超过抖动窗口，但不到恢复
+// 窗口（300 秒），不能把上一轮事故当成“已恢复”；否则慢断线会被反复重报。
+func TestShortHealthyRunDoesNotEndTheEpisode(t *testing.T) {
+	clock := newClock()
+	dir := t.TempDir()
+	m := newMonitor(t, dir, clock, monitor.Options{
+		FlapWindow: 60 * time.Second, FlapThreshold: 5,
+	})
+	for index := 0; index < 5; index++ {
+		m.NoteAgentDisconnect(disconnectOf("agt_1", "Windows-PC"))
+		clock.advance(10)
+	}
+	if records := readRecords(t, dir); len(records) != 1 {
+		t.Fatalf("首轮应当告警：%d 条", len(records))
+	}
+
+	clock.advance(120)
+	shortHealthy := disconnectOf("agt_1", "Windows-PC")
+	shortHealthy.Lifetime = 90 * time.Second
+	m.NoteAgentDisconnect(shortHealthy)
+	for index := 0; index < 4; index++ {
+		m.NoteAgentDisconnect(disconnectOf("agt_1", "Windows-PC"))
+		clock.advance(10)
+	}
+	if records := readRecords(t, dir); len(records) != 1 {
+		t.Fatalf("90 秒健康间隔不该宣告恢复、更不该再报一封：%d 条", len(records))
+	}
+}
+
 // TestFlapAlertsArePerAgent：不同主机互不掩盖，各自算各自的累计。
 func TestFlapAlertsArePerAgent(t *testing.T) {
 	clock := newClock()
 	dir := t.TempDir()
 	m := newMonitor(t, dir, clock, monitor.Options{
-		FlapWindow: 300 * time.Second, FlapThreshold: 5,
+		FlapWindow: 60 * time.Second, FlapThreshold: 5,
 	})
 	for index := 0; index < 5; index++ {
 		m.NoteAgentDisconnect(disconnectOf("agt_1", "A"))
@@ -391,7 +435,7 @@ func TestFlapAlertSaysWhoClosedTheLink(t *testing.T) {
 	clock := newClock()
 	dir := t.TempDir()
 	m := newMonitor(t, dir, clock, monitor.Options{
-		FlapWindow: 300 * time.Second, FlapThreshold: 5,
+		FlapWindow: 60 * time.Second, FlapThreshold: 5,
 	})
 	for index := 0; index < 4; index++ {
 		m.NoteAgentDisconnect(monitor.AgentDisconnect{
@@ -406,7 +450,7 @@ func TestFlapAlertSaysWhoClosedTheLink(t *testing.T) {
 		AgentID: "agt_1", Name: "Windows-PC", CloseCode: 1001,
 		CloseReason: "heartbeat timeout", ClientIP: "203.0.113.7",
 		ConnectorVersion: "0.7.0", HostVersion: "0.2.1-rc.2",
-		Lifetime: 2 * time.Minute, LastInboundAge: 75 * time.Second,
+		Lifetime: 30 * time.Second, LastInboundAge: 75 * time.Second,
 	})
 	records := readRecords(t, dir)
 	if len(records) != 1 {
@@ -430,7 +474,7 @@ func TestFlapAlertSaysWhoClosedTheLink(t *testing.T) {
 	if details["clientIp"] != "203.0.113.7" {
 		t.Fatalf("clientIp = %v", details["clientIp"])
 	}
-	if details["lastLifetimeMs"] != float64(120000) {
+	if details["lastLifetimeMs"] != float64(30000) {
 		t.Fatalf("lastLifetimeMs = %v", details["lastLifetimeMs"])
 	}
 	if details["lastInboundAgeMs"] != float64(75000) {

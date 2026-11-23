@@ -223,7 +223,9 @@ func New(options Options) *Monitor {
 		options.MaxAlertsPerDay = 40
 	}
 	if options.FlapWindow == 0 {
-		options.FlapWindow = 300 * time.Second
+		// 抖动窗口只用来抓“重连风暴”：300 秒 5 次在正常使用（换网、宿主短重连）
+		// 也会出现；60 秒 5 次意味着平均 12 秒断一次，才是需要人处理的异常。
+		options.FlapWindow = 60 * time.Second
 	}
 	if options.FlapThreshold == 0 {
 		options.FlapThreshold = 5
@@ -299,7 +301,7 @@ func FromEnv(getenv func(string) string, logger *slog.Logger) *Monitor {
 		MaxAlertsPerDay: maxInt(1,
 			int(math.Trunc(number("DLP_ALERT_MAX_PER_DAY", 40)))),
 		FlapWindow: time.Duration(
-			math.Max(1, number("DLP_ALERT_FLAP_WINDOW_S", 300)) * float64(time.Second)),
+			math.Max(1, number("DLP_ALERT_FLAP_WINDOW_S", 60)) * float64(time.Second)),
 		FlapThreshold: maxInt(1,
 			int(math.Trunc(number("DLP_ALERT_FLAP_THRESHOLD", 5)))),
 		FlapRenotify: time.Duration(
@@ -467,11 +469,11 @@ func (m *Monitor) NoteAgentDisconnect(disconnect AgentDisconnect) {
 	// 计划内停止与重连（1000）不是故障：连接器用 4003/4004 报真正的自愈失败，
 	// 中转不再把每次正常重连都算成"反复断开"（SR-08.08）。
 	if isPlannedClose(disconnect.CloseCode) {
-		m.endFlapEpisodeLocked(agentID, now, disconnect.Lifetime >= m.flapWindow)
+		m.endFlapEpisodeLocked(agentID, now, disconnect.Lifetime >= flapRecoveryWindow)
 		return
 	}
-	// 一条连接正常存续满一个抖动窗口，说明上一轮事故已经过去：清零重来。
-	m.endFlapEpisodeLocked(agentID, now, disconnect.Lifetime >= m.flapWindow)
+	// 一条连接正常存续满恢复窗口，说明上一轮事故已经过去：清零重来。
+	m.endFlapEpisodeLocked(agentID, now, disconnect.Lifetime >= flapRecoveryWindow)
 	window := append(m.flaps[agentID], flapEvent{at: now, code: disconnect.CloseCode})
 	cutoff := now - m.flapWindow.Seconds()
 	for len(window) > 0 && window[0].at < cutoff {
@@ -530,7 +532,13 @@ func (m *Monitor) NoteAgentDisconnect(disconnect AgentDisconnect) {
 // 看门狗超时（4003）与心跳超时（4004）是自愈失败，属于异常，不能一起放过。
 func isPlannedClose(code int) bool { return code == 1000 }
 
-// endFlapEpisodeLocked 在连接已正常存续满窗口时清掉上一轮抖动的计数与去重状态：
+// flapRecoveryWindow 是"上一轮抖动已经过去"的判据：连接要正常存续满 5 分钟才算恢复。
+//
+// 它比抖动窗口（60 秒）长：一次 60 秒的空档不足以说明重连风暴结束，按窗口清计数
+// 会让同一场事故被当成"恢复后又犯"反复告警。
+const flapRecoveryWindow = 300 * time.Second
+
+// endFlapEpisodeLocked 在连接已正常存续满恢复窗口时清掉上一轮抖动的计数与去重状态：
 // 下一次异常是新一轮事故，应立即告警，而不是等 24 小时的重报窗口。
 //
 // 保留 seen 条目本身（不删类别），这样正文仍标"再次出现"而不是"新类别"。

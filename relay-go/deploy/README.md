@@ -227,7 +227,7 @@ sudo systemctl enable --now dsh-relay-go-alerts.timer dsh-relay-go-purge.timer
 | `/stats` | 同上，访问 `/stats` | 200 且 `ok:true` | 连续 3 次失败 | 响应持续 > 1 s |
 | 5xx | `journalctl ... \| grep -c 'request failed'`；`alerts.jsonl` 里的 5xx 类别 | 稳态 0 | 5 分钟内 ≥ 1 次/分钟，或 1 分钟内 ≥ 10 次 | 出现单条 5xx |
 | DB 锁 | `journalctl ... \| grep -i 'database is locked'`；503 `db/busy` | 0 | 5 分钟内 ≥ 1 次/分钟 | 偶发一次 |
-| 连接器断开 | `grep -c 'agent disconnected'` | ≤ 上线基线 | 1 小时内 > 基线的 2 倍；或同一 agent 300 秒内 5 次 | 1.5 倍基线 |
+| 连接器断开 | `grep -c 'agent disconnected'` | ≤ 上线基线 | 1 小时内 > 基线的 2 倍；或同一 agent 60 秒内 5 次 | 1.5 倍基线 |
 | 心跳失败 | `grep -c 'heartbeat failed'` | 0 | 10 分钟内 ≥ 3 次 | 1 次 |
 | 丢帧 | `/stats` 的 `traffic.devices[].droppedFrames` 与 `snapshot.*.droppedFrames` | 0 | 连续 5 分钟增长 | 单次非零 |
 | 内存 | `systemctl show -p MemoryCurrent`（空则 `/proc/PID/status` 的 `VmRSS`） | 100 设备约 55 MiB | 持续 10 分钟 > 256 MiB；或预热 1 小时后 > +10 MiB/小时 | > 200 MiB |
