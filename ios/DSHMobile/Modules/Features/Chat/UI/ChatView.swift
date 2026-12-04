@@ -363,6 +363,12 @@ public struct ChatView: View {
                         item.copyTextToPasteboard()
                         withAnimation(.snappy(duration: 0.18)) { askingItem = nil }
                     },
+                    // SR-02.18：只对本机未送达的失败消息给删除入口。已送达与
+                    // 「已发送，未确认」不出现这一项，避免两端历史分叉。
+                    onDelete: item.sendFailed ? {
+                        withAnimation(.snappy(duration: 0.18)) { askingItem = nil }
+                        Task { await model.deleteFailedSend(rowId: item.id) }
+                    } : nil,
                     onCancel: {
                         withAnimation(.snappy(duration: 0.18)) { askingItem = nil }
                     }

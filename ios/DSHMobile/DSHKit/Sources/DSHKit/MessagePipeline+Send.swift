@@ -60,6 +60,27 @@ extension MessagePipeline {
         }
     }
 
+    /// 删除一条本机未送达的消息（SR-02.18）。
+    ///
+    /// 只删除 `failed` 行：已送达的历史在宿主，已受理未确认的消息可能已经被收下，
+    /// 单删本机会让两端分叉。删完同时把磁盘上的 pending 记录清掉，否则下次启动
+    /// `restorePending` 会把它当「未发出」重新放回时间线。
+    public func discard(clientId: UUID, for session: MessageSessionRef) async {
+        guard var state = states[session],
+              let seq = state.pendingSeqs[clientId],
+              let row = state.rows[seq],
+              row.status == .failed else { return }
+        state.pendingSeqs.removeValue(forKey: clientId)
+        state.rows.removeValue(forKey: seq)
+        states[session] = state
+        broadcast(MessageSnapshotDiff(changes: [.remove([row.id.uuidString])]), to: state.continuations)
+        // 与 upsertPending 用同一个合成 key：若这次发送的落库还在队列里，
+        // 本轮删除会覆盖它，不会出现「删完又被排队中的 upsert 写回来」。
+        await pipeline(for: session).enqueueWrite(.discardPending(
+            scope: session.scope, sessionId: session.sessionId,
+            clientId: clientId.uuidString), key: seq)
+    }
+
     /// 重启恢复（T022）：磁盘层里 status='pending' 的记录，**先按 clientId 对账**
     /// 再决定是不是「没发出去」。
     ///

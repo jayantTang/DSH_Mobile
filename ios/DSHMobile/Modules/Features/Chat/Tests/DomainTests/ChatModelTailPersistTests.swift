@@ -181,6 +181,32 @@ final class ChatModelTailPersistTests: XCTestCase {
                        "没有落盘 → 下次打开 unknown → 占位行可重试")
     }
 
+    // MARK: - 发送失败的重发反馈（SR-02.18）
+
+    func test_retry_failure_surfaces_the_reason_in_the_error_banner() async throws {
+        try attachLayer()
+        try await open()
+        carrier.unaryResponses["session/prompt"] = .failure(
+            DSHRPCFailure(code: "link/timeout", message: "连接中断"))
+
+        model.draft = "重发一次"
+        await model.send()
+
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline,
+              !model.timeline.items.contains(where: { $0.sendFailed }) {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let failed = try XCTUnwrap(model.timeline.items.first(where: { $0.sendFailed }),
+                                   "发送失败行必须留在时间线上")
+        model.clearLastError()
+        XCTAssertNil(model.lastError)
+
+        await model.retrySend(rowId: failed.id)
+        XCTAssertEqual(model.lastError, "连接中断",
+                       "重发失败必须回到错误条，不能像按钮没反应")
+    }
+
     // MARK: - 宿主重放（M8'-2）
 
     func test_replayed_turn_start_records_a_conflict_without_changing_the_boundary() async throws {

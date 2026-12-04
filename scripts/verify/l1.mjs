@@ -18,7 +18,8 @@ import { join } from 'node:path'
 
 import { realDshHome, whichBinary } from './l1-runtime.mjs'
 import {
-  desktopInstance, freshInstall, iosFeedbackUI, iosLinkCarrierLifecycle, iosTranscriptFold, iosUnitTests,
+  desktopInstance, freshInstall, iosFeedbackUI, iosLinkCarrierLifecycle, iosSendFailure, iosTranscriptFold,
+  iosUnitTests,
   linkDiagnostics, mailTests, pluginInstallHot, protocolTests, relayGoTests, smoke,
 } from './l1-scenarios.mjs'
 
@@ -60,6 +61,10 @@ export const lane = {
     'ios-link-carrier-lifecycle': {
       title: 'iOS 协议层：relay socket 断开/替换必须 cancel（单测 + 仿真器经中转用例）',
       run: iosLinkCarrierLifecycle,
+    },
+    'ios-send-failure': {
+      title: 'iOS App 逐屏：发送失败消息的删除入口（仿真器经中转）',
+      run: iosSendFailure,
     },
     'link-diagnostics': {
       title: '三侧诊断：隔离宿主里真的写出有界、词表内的生命周期流水（spec 020）',

@@ -448,6 +448,11 @@ enum ProbeVariants {
         ProcessInfo.processInfo.arguments.contains("-DSHProbeNoHistoryWindow")
     }
 
+    /// 故障注入：上行直接失败，造一条真实的 failed 行（SR-02.18 的删除/重发截图用例）。
+    static var failSend: Bool {
+        ProcessInfo.processInfo.arguments.contains("-DSHProbeSendFails")
+    }
+
     /// 故障注入：让前 N 次取页失败，验证"失败不等于到底、重试能恢复"（用例 48）。
     static var failPageAttempts: Int {
         let arguments = ProcessInfo.processInfo.arguments
@@ -647,6 +652,7 @@ enum ProbeVariants {
     static var forceRehydrate: Bool { false }
     static var reclaimScreens: Int { 5 }
     static var rehydrateScreens: Int { 4 }
+    static var failSend: Bool { false }
     static var failPageAttempts: Int { 0 }
     static var emptyPageAttempts: Int { 0 }
     static var failPageOnDrive: Bool { false }

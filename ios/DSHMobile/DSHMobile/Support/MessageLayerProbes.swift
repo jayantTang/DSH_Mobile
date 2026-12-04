@@ -16,6 +16,7 @@ extension MessageLayer {
             failPageShouldInject: { failures.shouldFail() },
             emptyPageAttempts: ProbeVariants.emptyPageAttempts,
             failPageArmed: { ProbeVariants.failPageArmed },
+            sendShouldFail: { ProbeVariants.failSend },
             note: { kind, fields, force in
                 await ViewportProbe.note(kind, fields, force: force)
             }

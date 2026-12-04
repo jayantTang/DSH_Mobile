@@ -27,26 +27,36 @@ public final class MessageLayer {
         public var emptyPageAttempts: Int
         /// 失败注入是否已进入"驱动开始之后"的窗口（`-DSHProbeFailPageOnDrive`）。
         public var failPageArmed: @Sendable () -> Bool
+        /// 上行注入失败（`-DSHProbeSendFails`）：让发送走真实的失败分支，
+        /// 供 SR-02.18 的删除/重发截图用例造一条真的 failed 行。
+        public var sendShouldFail: @Sendable () -> Bool
         public var note: Sink
 
         public init(failPageShouldInject: @escaping @Sendable () -> Bool = { false },
                     emptyPageAttempts: Int = 0,
                     failPageArmed: @escaping @Sendable () -> Bool = { true },
+                    sendShouldFail: @escaping @Sendable () -> Bool = { false },
                     note: @escaping Sink = { _, _, _ in }) {
             self.failPageShouldInject = failPageShouldInject
             self.emptyPageAttempts = emptyPageAttempts
             self.failPageArmed = failPageArmed
+            self.sendShouldFail = sendShouldFail
             self.note = note
         }
     }
 
     /// 拉取/发送失败原因。预取路径对失败一律静默（磁盘只是缓存，取用失败即拉取
     /// 兜底），这里只为让调试日志可读。
-    enum FetchFailure: Error {
+    enum FetchFailure: LocalizedError {
         /// 链接未建立：预取整体跳过，不刷日志（tasks T011 的硬要求）。
         case notConnected
         /// 该会话没有注册过拉取地址（不在当前列表里）。
         case noAddress
+
+        var errorDescription: String? {
+            // 两种都落到用户能执行的那句话：先确认电脑端 DSH 与连接状态。
+            String(localized: "电脑上的连接器不在线，请确认电脑开着 DSH 后再试")
+        }
     }
 
     /// 会话 id → 拉取地址。subagent 会话的地址需要父 id 与 mode，只能从列表行的
@@ -264,6 +274,10 @@ public final class MessageLayer {
             // 确认走下行回流（follow → SessionPipeline → rpcId 命中原地替换），
             // 所以这里受理即返回 nil，不伪造回包。附件发送不走这里（见 ChatModel）。
             sender: { ref, text, clientId, steer in
+                // 仅测试注入：让上行失败走真实的 failed 分支（SR-02.18 的截图用例）。
+                if probes.sendShouldFail() {
+                    throw DSHRPCFailure(code: "link/timeout", message: "发送失败（测试注入）")
+                }
                 guard let client = await self.currentClient() else { throw FetchFailure.notConnected }
                 try await client.prompt(SessionPromptRequest(
                     requestId: clientId.uuidString,
@@ -381,6 +395,11 @@ public final class MessageLayer {
     public func resend(clientId: UUID, for ref: MessageSessionRef) async throws {
         guard let pipeline else { throw FetchFailure.notConnected }
         try await pipeline.resend(clientId: clientId, for: ref)
+    }
+
+    /// 删除一条本机未送达的消息（SR-02.18）。只清本机状态，不发网络请求。
+    public func discard(clientId: UUID, for ref: MessageSessionRef) async {
+        await pipeline?.discard(clientId: clientId, for: ref)
     }
 
     /// 核对一条「已发送，未确认」的发送：先查服务端，命中转 sent，未命中转 failed。

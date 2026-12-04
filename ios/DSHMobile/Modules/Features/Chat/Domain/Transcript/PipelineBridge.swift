@@ -1,3 +1,4 @@
+import DSHConnectionAPI
 import DSHFoundation
 import DSHKit
 import Foundation
@@ -49,9 +50,29 @@ public extension ChatModel {
 
     /// 失败用户消息「点击重发」（T022）：行身份 `user-<clientId>` 去掉前缀就是
     /// 管道的稳定 UUID。重发走管道状态机；失败只回错误条，行保持 failed。
+    ///
+    /// 失败必须回到错误条。此前用 `try?` 吞掉异常，断线时点「重发」没有任何反馈，
+    /// 看起来像按钮坏了（SR-02.18）。
     public func retrySend(rowId: String) async {
+        guard let bridge = pipelineBridge else {
+            lastError = String(localized: "电脑上的连接器不在线，请确认电脑开着 DSH 后再试")
+            return
+        }
+        guard let clientId = Self.clientId(of: rowId) else { return }
+        do {
+            try await bridge.resend(clientId: clientId)
+        } catch {
+            lastError = LinkErrors.describe(error)
+        }
+    }
+
+    /// 删除一条本机未送达的消息（SR-02.18）。失败行只存在于本机，删除不经过网络。
+    public func deleteFailedSend(rowId: String) async {
         guard let bridge = pipelineBridge, let clientId = Self.clientId(of: rowId) else { return }
-        try? await bridge.resend(clientId: clientId)
+        await bridge.discard(clientId: clientId)
+        // 错误条说的是这条发送失败；行删了以后它只剩「可以再点一次发送」这句
+        // 已经没有对象的提示，一并收起。
+        clearLastError()
     }
 
     /// 「已发送，未确认」行「点击核对」：只查不重发。查重命中转 sent，未命中转 failed
@@ -616,6 +637,11 @@ final class ChatPipelineBridge {
     /// 确认原地替换），行身份不变。
     public func resend(clientId: UUID) async throws {
         try await layer.resend(clientId: clientId, for: ref)
+    }
+
+    /// 删除一条本机未送达的消息（SR-02.18）：只改本机，不发网络请求。
+    public func discard(clientId: UUID) async {
+        await layer.discard(clientId: clientId, for: ref)
     }
 
     /// 「已发送，未确认」行「点击核对」：先查服务端再决定（命中转 sent，

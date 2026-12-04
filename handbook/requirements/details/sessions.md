@@ -49,3 +49,11 @@
 - 展开后折叠：缓存里可能留着上一次离开时的"运行中"边界（`tail=open`），而列表已经说这一会话不在跑。旧逻辑让缓存里的 open 胜过列表事实，首帧按运行中铺开过程区；follow 快照带回关闭边界与概要后才折叠。修复口径：列表说没在跑时，缓存里的 open 判为过期，首帧按 unknown 给尾轮占位行，等快照确认后再折。
 - 证据：`test/acceptance/20-打开会话首帧不跳位置.md` 与 `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelTailHoldTests.swift` 的 `test_a_finished_summary_does_not_trust_a_stale_open_cache`；探针行 `open.nonbottom` 出现即判该轮失败。截图在拍之前会等画面静止，结构采样也常错过这一帧，因此位置判据以宿主探针为准。
 - 已知边界：探针只在带 `-DSHViewportProbe` 的 DEBUG 构建里存在；Release 不做这项自检。折叠路径的视觉复现需要一条"在别处结束、本机缓存仍停在运行中"的会话；当前以模型单测钉住首帧形态。
+
+## SR-02.18 处理发送失败的消息
+
+- 失败行的身份是发送时的 `clientId`（行 id `user-<clientId>`），本机待发送记录同时存在于内存管道与磁盘 `record.status='pending'` 两层；删除必须同时清掉两处，否则重启恢复会把这一行重新放回来。
+- 删除只对本机未送达（`failed`）行开放。已送达（`sent`）与「已发送，未确认」（`unconfirmed`）不提供删除：前者的历史在电脑端，后者的消息可能已被宿主收下，单删本机会造成两端分叉。
+- 删除不发网络请求。若同一条消息其实已被宿主收下，晚到的下行确认仍会把它作为正式记录送回并按已送达显示，以服务端事实为准。
+- 重发失败复用现有错误条（`ChatModel.lastError`）：未连接时给「电脑上的连接器不在线，请确认电脑开着 DSH 后再试」，其它失败经 `LinkErrors.describe` 转成可执行的一句话；不得静默吞掉。
+- 删除与重发都只改本机状态，不新增连接器端点，也不改变已送达记录。

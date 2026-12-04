@@ -324,6 +324,57 @@ final class MessagePipelineTests: XCTestCase {
         XCTAssertTrue(sawSent)
     }
 
+    /// SR-02.18：删除失败消息要同时清掉内存行与磁盘 pending，重启后不得复活。
+    func testDiscardFailedSendRemovesRowAndDiskPending() async throws {
+        let pipeline = makePipeline(sender: { _, _, _, _ in throw TestError.sendFailed })
+        let stream = await pipeline.snapshots(for: session)
+        var iterator = stream.makeAsyncIterator()
+        _ = await iterator.next() // 空首帧
+        _ = try? await pipeline.send(text: "发不出去", to: session)
+        guard case .insert(let inserted)? = await iterator.next()?.changes.first,
+              case .message(let pending) = inserted.first else {
+            return XCTFail("应有 pending 插入")
+        }
+        let clientId = pending.id
+        _ = await iterator.next() // failed 更新
+
+        // 前提：磁盘上确实留下了 pending，后面才能证明删除动到了磁盘。
+        let sessionPipeline = await pipeline.pipeline(for: session)
+        await sessionPipeline.flushPendingWrites()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let before = try await store.pendingRecords(scope: "mac", sessionId: "s1")
+        XCTAssertEqual(before.count, 1)
+
+        await pipeline.discard(clientId: clientId, for: session)
+        guard case .remove(let ids)? = await iterator.next()?.changes.first else {
+            return XCTFail("删除应广播 remove")
+        }
+        XCTAssertEqual(ids, [clientId.uuidString])
+
+        await sessionPipeline.flushPendingWrites()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let after = try await store.pendingRecords(scope: "mac", sessionId: "s1")
+        XCTAssertTrue(after.isEmpty, "删除后磁盘上不许再留 pending，否则重启会复活")
+        let visible = await messages(pipeline)
+        XCTAssertTrue(visible.isEmpty)
+    }
+
+    /// SR-02.18：已送达的行不能被这条本机删除入口误删（历史在宿主）。
+    func testDiscardDoesNotRemoveASentRow() async throws {
+        let pipeline = makePipeline()
+        let stream = await pipeline.snapshots(for: session)
+        var iterator = stream.makeAsyncIterator()
+        _ = await iterator.next()
+        let clientId = try await pipeline.send(text: "已经送达", to: session)
+        _ = await iterator.next() // pending
+        _ = await iterator.next() // sent
+
+        await pipeline.discard(clientId: clientId, for: session)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let visible = await messages(pipeline)
+        XCTAssertEqual(visible.map(\.id), [clientId], "已送达的消息不归本机删除入口管")
+    }
+
     /// 重启恢复（T022）：磁盘里的 pending 记录以「未发出」（failed）呈现，
     /// **不再自动重发**——磁盘上的 pending 分不清"真没发出去"和"宿主已收下、
     /// 还在队列里"，自动重发会用同一个 requestId 再投一次（本机日志里 12:09 与

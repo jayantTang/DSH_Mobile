@@ -989,3 +989,5 @@ It is registered as a workspace first, so a new group appears in the desktop sid
 /* 2026-11-15 作答记录（SR-02.16）：跳过的题与可复制正文的标题 */
 "已跳过" = "Skipped";
 "问题与回答" = "Questions and answers";
+
+"删除" = "Delete";

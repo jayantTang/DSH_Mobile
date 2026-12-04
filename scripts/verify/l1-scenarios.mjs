@@ -1106,3 +1106,152 @@ export async function iosFeedbackUI({ outDir, root = REPO_ROOT, log = () => {}, 
     },
   }
 }
+
+/**
+ * 场景：iOS App 逐屏——发送失败消息的删除入口（仿真器经中转）。
+ *
+ * 为什么需要它：`ios-app` 的必跑证据只认三条既有用例；失败消息的删除是
+ * SR-02.18 新增的交互，折叠/信件两条用例都不覆盖它。这里用同一条渠道
+ * （仿真器 + 公网中转）跑 TC-UI-106，判据是引擎 PASS、像素过、至少 2 张截图，
+ * 且动作单确实出现 `message.actions.delete`、删除后 `chat.send.retry` 确实消失。
+ */
+export async function iosSendFailure({ outDir, root = REPO_ROOT, log = () => {}, env = process.env }) {
+  const before = snapshotRealData()
+  const observations = []
+  const commands = []
+  const CASE = String(env.SEND_FAIL_L1_CASE ?? 'test/cases/current/106-发送失败消息可删除.md').trim()
+  let status = 'fail'
+  let note
+  let blockedReason
+  let nextStep
+
+  const slug = (argv) => argv.join('_').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80)
+  const run = (argv, cwd, options = {}) => {
+    const started = Date.now()
+    const result = spawnSync(argv[0], argv.slice(1), {
+      cwd: join(root, cwd),
+      encoding: 'utf8',
+      timeout: options.timeoutMs ?? 30 * 60 * 1000,
+      env: { ...process.env, ...(options.env ?? {}) },
+    })
+    const logPath = join(outDir, `${slug(argv)}.log`)
+    writeFileSync(logPath, `${result.stdout ?? ''}\n${result.stderr ?? ''}`)
+    commands.push({ argv, cwd, exitCode: result.status ?? -1, stdoutPath: logPath, note: options.note })
+    log(`L1: ${argv.join(' ')} → exit ${result.status}（${((Date.now() - started) / 1000).toFixed(1)}s）`)
+    return { result, text: `${result.stdout ?? ''}\n${result.stderr ?? ''}`, logPath }
+  }
+
+  try {
+    const xcrun = run(['xcrun', '--version'], '.', { note: 'xcrun 可用性', timeoutMs: 60_000 })
+    const booted = run(['xcrun', 'simctl', 'list', 'devices', 'booted'], '.',
+      { note: '已启动的仿真器', timeoutMs: 60_000 })
+    const devicesList = run(['node', 'scripts/dev/relay-devices.mjs', 'list'], '.',
+      { note: '中转设备表（只读）', timeoutMs: 60_000 })
+    const missing = []
+    if (xcrun.result.status !== 0) missing.push('xcrun（Xcode 命令行工具）不可用')
+    if (booted.result.status !== 0 || !/Booted/.test(booted.text)) missing.push('没有已启动的仿真器')
+    if (!existsSync(join(root, CASE))) missing.push(`用例文件 ${CASE} 不在本机`)
+    if (devicesList.result.status !== 0) missing.push('读不到中转设备表（`node scripts/dev/relay-devices.mjs list`）')
+    observations.push({
+      step: 'preconditions',
+      fact: missing.length
+        ? `前置缺 ${missing.length} 项：${missing.join('；')}`
+        : `前置齐备（仿真器已启动、用例 ${CASE} 在本机、中转设备表可读）`,
+    })
+    if (missing.length) {
+      status = 'blocked'
+      blockedReason = `发送失败 UI 用例跑不起来：${missing.join('；')}`
+      nextStep = '先 `xcrun simctl boot DSH-Test` 并完成一次中转配对；用例文件不在本机时放到 test/cases/current/'
+      note = blockedReason
+      throw Object.assign(new Error(blockedReason), { blocked: true })
+    }
+
+    const build = run(['xcodebuild', '-scheme', 'DSHMobile',
+      '-destination', 'platform=iOS Simulator,name=DSH-Test', 'build'],
+    'ios/DSHMobile', { note: 'BUILD SUCCEEDED' })
+    const buildOk = build.result.status === 0 && /BUILD SUCCEEDED/.test(build.text)
+    observations.push({
+      step: 'build',
+      fact: buildOk ? '仿真器构建成功（BUILD SUCCEEDED）' : '仿真器构建失败',
+      evidence: build.logPath.slice(outDir.length + 1),
+    })
+    if (!buildOk) throw new Error('构建失败')
+
+    const caseRun = run(['./test/run.sh', 'run', CASE], '.',
+      { env: { DSH_CONNECT: 'relay' }, note: `DSH_CONNECT=relay；用例 ${CASE}` })
+    const runMatch = caseRun.text.match(/结果写入\s+test\/runs\/([0-9A-Za-z-]+)\//)
+    if (!runMatch) {
+      const envBroken = /No booted device|xcrun: error|配对|pair\b/i.test(caseRun.text)
+      if (envBroken) {
+        status = 'blocked'
+        blockedReason = '用例跑不起来：运行器报环境问题（无已启动设备 / xcrun 出错 / 配对失败）'
+        nextStep = '先 `xcrun simctl boot DSH-Test` 并重跑配对；详见本次 test_run_sh*.log'
+        note = blockedReason
+        throw Object.assign(new Error(blockedReason), { blocked: true })
+      }
+      throw new Error('用例没跑出运行号（test/run.sh 输出里没有「结果写入 test/runs/<stamp>/」）')
+    }
+    const runId = runMatch[1]
+    const runDir = join(root, 'test', 'runs', runId)
+    observations.push({
+      step: 'simulator-case',
+      fact: `用例 ${CASE} 跑出运行 ${runId}`,
+      evidence: `test/runs/${runId}/report.html`,
+    })
+
+    const summaryPath = join(runDir, 'summary.json')
+    if (!existsSync(summaryPath)) throw new Error(`运行 ${runId} 缺 summary.json`)
+    const summary = JSON.parse(readFileSync(summaryPath, 'utf8'))
+    const shots = (summary.screenshots ?? []).length
+    const summaryOk = summary.engineVerdict === 'PASS' && summary.pixelOk === true && shots >= 2
+    observations.push({
+      step: 'summary',
+      fact: `引擎 ${summary.engineVerdict}、像素 ${summary.pixelOk ? '通过' : '未过'}、${shots} 张截图`
+        + (summary.judgementNote ? `（${summary.judgementNote}）` : ''),
+      evidence: `test/runs/${runId}/summary.json`,
+    })
+    if (!summaryOk) {
+      throw new Error(`summary 不达标（engine=${summary.engineVerdict} pixel=${summary.pixelOk} shots=${shots}，要求 PASS/true/≥2）`)
+    }
+
+    const verdicts = summary.verdicts ?? []
+    const passed = (needle) => verdicts.some((item) => item.status === 'pass'
+      && String(item.detail ?? '').includes(needle))
+    const sawDelete = passed('已出现 id:message.actions.delete')
+    const sawGone = passed('id:chat.send.retry 已消失')
+    observations.push({
+      step: 'interaction',
+      fact: `动作单出现 message.actions.delete ${sawDelete ? '是' : '否'}；删除后 chat.send.retry 消失 ${sawGone ? '是' : '否'}`,
+      evidence: `test/runs/${runId}/summary.json`,
+    })
+    if (!sawDelete || !sawGone) {
+      throw new Error('交互不达标：动作单未出现删除入口，或删除后失败行仍在')
+    }
+
+    status = 'pass'
+    note = '失败消息逐屏：长按出现删除，删除后失败行消失且像素核对通过（仿真器经中转）'
+  } catch (error) {
+    if (!error.blocked) {
+      status = 'fail'
+      note = error.message
+      observations.push({ step: 'error', fact: error.message })
+    }
+  }
+
+  const after = snapshotRealData()
+  const untouched = before.digest === after.digest
+  return {
+    status,
+    note,
+    blockedReason,
+    nextStep,
+    observations,
+    commands,
+    isolation: {
+      dshHome: '真实 ~/.dsh（本场景只读：用例只写运行器新建的临时会话）',
+      realHomeUntouched: untouched,
+      proof: `跑前 ${before.digest} / 跑后 ${after.digest}（agent.json 的 sha256 + mtime）；`
+        + '运行器配对的调试设备跑完自行撤销；证据包 = verdict.json + xcodebuild/test_run_sh 日志 + test/runs/<stamp>/report.html',
+    },
+  }
+}

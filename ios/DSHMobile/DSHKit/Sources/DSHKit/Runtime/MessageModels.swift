@@ -121,6 +121,9 @@ enum MessageRecordChange: Sendable {
     case upsertRecords(scope: String, sessionId: String, records: [SessionRecord])
     case upsertPending(scope: String, sessionId: String, clientId: String, record: SessionRecord)
     case confirmPending(scope: String, sessionId: String, clientId: String, record: SessionRecord)
+    /// 删除一条本机未送达记录（SR-02.18）：只清 `status='pending'`，
+    /// 同 clientId 已确认的正式行不在删除范围。
+    case discardPending(scope: String, sessionId: String, clientId: String)
 }
 
 /// 「我问过的」一条记录。

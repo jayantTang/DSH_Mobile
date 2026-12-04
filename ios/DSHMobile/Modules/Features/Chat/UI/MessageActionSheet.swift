@@ -20,6 +20,8 @@ struct MessageActionSheet: View {
     let title: String
     let onSelect: () -> Void
     let onCopy: () -> Void
+    /// 只有本机未送达的失败消息才给删除入口（SR-02.18）；nil 时这一项不出现。
+    let onDelete: (() -> Void)?
     let onCancel: () -> Void
 
     var body: some View {
@@ -51,6 +53,10 @@ struct MessageActionSheet: View {
             action(.select, run: onSelect)
             Hairline()
             action(.copy, run: onCopy)
+            if let onDelete {
+                Hairline()
+                action(.delete, run: onDelete)
+            }
             Hairline()
             action(.cancel, run: onCancel)
         }
@@ -74,7 +80,8 @@ struct MessageActionSheet: View {
                     .font(DSHTheme.Typography.body)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(kind.isCancel ? DSHTheme.labelSecondary : DSHTheme.labelPrimary)
+            .foregroundStyle(kind.isCancel ? DSHTheme.labelSecondary
+                             : kind.isDestructive ? DSHTheme.danger : DSHTheme.labelPrimary)
             .padding(.horizontal, DSHTheme.Spacing.loose)
             .padding(.vertical, 13)
             .contentShape(Rectangle())
@@ -85,12 +92,13 @@ struct MessageActionSheet: View {
 
     /// 三个动作。文案用 `LocalizedStringKey` 字面量，键就是中文（仓库约定，两套表里都有）。
     private enum Kind {
-        case select, copy, cancel
+        case select, copy, delete, cancel
 
         var title: LocalizedStringKey {
             switch self {
             case .select: "选择文本"
             case .copy: "拷贝整条消息"
+            case .delete: "删除"
             case .cancel: "取消"
             }
         }
@@ -99,6 +107,7 @@ struct MessageActionSheet: View {
             switch self {
             case .select: "text.cursor"
             case .copy: "doc.on.doc"
+            case .delete: "trash"
             case .cancel: "xmark"
             }
         }
@@ -107,11 +116,13 @@ struct MessageActionSheet: View {
             switch self {
             case .select: "message.actions.select"
             case .copy: "message.actions.copy"
+            case .delete: "message.actions.delete"
             case .cancel: "message.actions.cancel"
             }
         }
 
         var isCancel: Bool { self == .cancel }
+        var isDestructive: Bool { self == .delete }
     }
 }
 #endif

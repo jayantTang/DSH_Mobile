@@ -42,6 +42,12 @@ extension MessageStore {
                         arguments: [scope, sessionId, clientId])
                     try Self.insertRecords([record], scope: scope, sessionId: sessionId, status: "sent", db: db)
                     try Self.refreshState(scope: scope, sessionId: sessionId, openedAt: now(), db: db)
+                case .discardPending(let scope, let sessionId, let clientId):
+                    // 用户删除未送达消息：只清本机 pending，同 clientId 的正式行不动。
+                    try db.execute(
+                        sql: "DELETE FROM record WHERE scope = ? AND session_id = ? AND client_id = ? AND status = 'pending'",
+                        arguments: [scope, sessionId, clientId])
+                    try Self.refreshState(scope: scope, sessionId: sessionId, openedAt: now(), db: db)
                 }
             }
         }
