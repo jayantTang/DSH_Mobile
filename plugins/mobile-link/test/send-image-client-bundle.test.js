@@ -224,6 +224,18 @@ test('a host without the official primitives still gets a working button', () =>
   assert.doesNotMatch(css, /dsh-send-image-button[^}]*background:#/, '别写死颜色，跟随主题变量')
 })
 
+test('platforms without screenshot support register neither a button nor a shortcut', () => {
+  const { document } = makeDom()
+  document.documentElement.dataset.platform = 'linux'
+  const { api } = loadBundle({ document })
+  const { ctx, state } = makeCtx()
+  api.apply(ctx)
+  assert.equal(state.commands.length, 0)
+  assert.equal(state.slots.filter((slot) => slot.spec.name === 'conversation.input.left').length, 0)
+  assert.equal(state.slots.filter((slot) => slot.spec.name === 'tool.call.toolview').length, 1,
+    '发图工具卡仍要在支持图片显示的客户端里注册')
+})
+
 test('the fallback button puts its stylesheet back if a hot swap took it away', () => {
   // 2026-10-17：热更换代把共享的 `<style>` 撤掉之后，裸 button 没有样式可依，
   // 于是退化成浏览器默认的灰底描边（按钮"自己变了颜色"就是这么来的）。

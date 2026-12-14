@@ -17,6 +17,20 @@ import { basename, join } from 'node:path'
 
 import { dshHome } from './state.js'
 
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+
+/** 上传文件名在落到本机之前先归一：去掉路径、清理 Windows 非法字符与保留名。 */
+export function safeFileName(name) {
+  const base = basename(String(name ?? '').replaceAll('\\', '/'))
+  let cleaned = base
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+    .replace(/[. ]+$/g, '')
+    .trim()
+  if (!cleaned) cleaned = 'file'
+  if (WINDOWS_RESERVED.test(cleaned)) cleaned = `_${cleaned}`
+  return cleaned
+}
+
 /** Reserved method names this module answers; never forwarded to the Host. */
 export const FILE_BEGIN = '_link/fileBegin'
 export const FILE_CHUNK = '_link/fileChunk'
@@ -63,7 +77,7 @@ class Transfer {
 
   constructor({ sessionId, name, bytes, now = Date.now }) {
     this.sessionId = sessionId
-    this.name = basename(name || 'file')
+    this.name = safeFileName(name || 'file')
     this.bytes = Number.isFinite(bytes) ? bytes : undefined
     this.received = 0
     this.expectedSeq = 0

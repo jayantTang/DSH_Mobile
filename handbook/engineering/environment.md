@@ -12,9 +12,9 @@ ps -eo pid,lstart,command | grep 'bin/dsh web' | grep -v grep
 
 插件源码已支持热更，无需重启。`scripts/dev/plugin-hmr.mjs`（`npm run plugin:hmr on|off|status`；`install-all.sh` 安装插件时已自动开启）把基础组合中 `hmr` 条目的 `root` 指向 `<repo>/plugins`：修改 `plugins/*/lib/*.js` 保存后即生效，宿主 pid 不变。`lib/client.js`（客户端部分）依赖 DSH 自带的 `dsh-client-hmr`（`/plugins/events` 的 `rebuilt` 帧），机制与帧均已确认，但桌面版界面「不刷新即换新」尚未验证（003 FR-010 记录）。官方 README 中的 `root: ["."]` 对本仓库无效，因为档案中的 `node_modules/dsh-plugin-*` 只是指向仓库的符号链接。
 
-新增插件不需要重启（实测：在命令行 web 宿主上执行 `dsh plugin --profile web add …`，安装后立即生效，宿主 pid 不变；macOS 与 Linux 各测一次，见 `handbook/history/验收/006-三级验证渠道.md`）。替换同名包（升级）仍需重启；未启用 hmr 时，卸载需要停止进程。这两条是官方包管理器的规则。实测记录见 `handbook/history/验收/003-插件热插拔.md`。
+新增插件不需要重启（实测：在命令行 web 宿主上执行 `dsh plugin --profile web add …`，安装后立即生效，宿主 pid 不变；macOS 与 Linux 各测一次，见 `handbook/history/验收/006-三级验证渠道.md`）。通过官方插件管理器的更新接口替换 registry 安装的包时，管理器先移除旧版再安装新版，HMR 开启下不需要重启；绕过管理器直接覆盖 profile 中的同名包仍需重启，未启用 hmr 时卸载或更新会要求重启。实测记录见 `handbook/history/验收/003-插件热插拔.md`。
 
-插件改动一律按「不需要重启 DSH」设计。改动优先落在 `plugins/*/lib/*.js`（服务端部分，plugin-hmr 保存即生效）。尽量避免只有重启才生效的三种形态：替换同名包（升级）、卸载后重装、把逻辑放进 skill。如果需求必须修改客户端部分（`lib/client.js`）或包结构，方案中必须写明「不重启如何生效」的路径与验证方法（例如宿主重建 bundle 后由 `rebuilt` 帧重载，以及需要用户刷新窗口还是重开面板），并将其列为待验项；不得用「重启一下即可」作为默认结论。
+插件改动一律按「不需要重启 DSH」设计。改动优先落在 `plugins/*/lib/*.js`（服务端部分，plugin-hmr 保存即生效）。尽量避免只有重启才生效的形态：绕过管理器替换同名包、卸载后重装、未启用 hmr 时更新、把逻辑放进 skill。如果需求必须修改客户端部分（`lib/client.js`）或包结构，方案中必须写明「不重启如何生效」的路径与验证方法（例如宿主重建 bundle 后由 `rebuilt` 帧重载，以及需要用户刷新窗口还是重开面板），并将其列为待验项；不得用「重启一下即可」作为默认结论。
 
 更新操作：修改完成后先确认热更已开启（`npm run plugin:hmr status` 显示 `web: on` / `desktop: on`），再按触发路径复验（重开面板、刷新页面或重新发起一次请求）。插件源码改动不得通过重装或重启生效；只有命中上述三种例外时才重装或重启，并在汇报中说明原因。
 

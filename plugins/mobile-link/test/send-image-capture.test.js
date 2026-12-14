@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { capture, classify, explainCaptureFailure, pruneScreenshots, screenshotDir } from '../lib/send-image/capture.js'
 
 test('screencapture results are classified without ever faking a cancel', () => {
@@ -55,7 +56,7 @@ test('a successful capture lands in the DSH_HOME screenshot dir and prunes old o
   const h = harness({ produced: true })
   const result = await capture({ ...h.options, run: h.run })
   assert.equal(result.kind, 'ok')
-  assert.equal(result.path, `${screenshotDir('/tmp/dsh-shot-home')}/shot-1700000000000.png`)
+  assert.equal(result.path, join(screenshotDir('/tmp/dsh-shot-home'), 'shot-1700000000000.png'))
   assert.equal(h.pruned.length, 1, '成功之后清理一次超期文件')
   assert.deepEqual(h.removed, [])
 })
@@ -65,15 +66,31 @@ test('a cancelled capture leaves no file and reports no error', async () => {
   const result = await capture({ ...h.options, run: h.run })
   assert.equal(result.kind, 'cancelled')
   assert.equal(result.message, undefined)
-  assert.deepEqual(h.removed, [`${screenshotDir('/tmp/dsh-shot-home')}/shot-1700000000000.png`],
+  assert.deepEqual(h.removed, [join(screenshotDir('/tmp/dsh-shot-home'), 'shot-1700000000000.png')],
     '半截文件也要删掉')
   assert.equal(h.pruned.length, 0, '失败/取消不触发清理')
 })
 
-test('non-macOS hosts are told so instead of failing silently', async () => {
-  const result = await capture({ ...harness().options, platform: 'win32', run: async () => ({ code: 0 }) })
+test('unsupported hosts are told so instead of failing silently', async () => {
+  const result = await capture({ ...harness().options, platform: 'linux', run: async () => ({ code: 0 }) })
   assert.equal(result.kind, 'unsupported')
-  assert.match(result.message, /只支持 macOS/)
+  assert.match(result.message, /只支持 macOS 与 Windows/)
+})
+
+test('Windows hosts run the region capture path and classify its result', async () => {
+  const h = harness({ produced: true })
+  let called = 0
+  const result = await capture({
+    ...h.options,
+    platform: 'win32',
+    run: async (path) => {
+      called += 1
+      assert.match(path, /shot-\d+\.png$/)
+      return { code: 0, stderr: '' }
+    },
+  })
+  assert.equal(called, 1)
+  assert.equal(result.kind, 'ok')
 })
 
 test('pruneScreenshots removes only expired .png files', () => {
@@ -86,5 +103,5 @@ test('pruneScreenshots removes only expired .png files', () => {
     remove: (path) => removed.push(path),
   })
   assert.equal(removedCount, 1)
-  assert.deepEqual(removed, ['/shots/old.png'])
+  assert.deepEqual(removed, [join('/shots', 'old.png')])
 })

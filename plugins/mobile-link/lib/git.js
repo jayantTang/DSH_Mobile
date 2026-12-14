@@ -176,7 +176,8 @@ function safePath(value, { required = true } = {}) {
     if (!required) return ''
     throw new GitError('git/bad-request', '缺少文件路径')
   }
-  if (isAbsolute(path) || path.split('/').includes('..')) {
+  if (isAbsolute(path) || /^[A-Za-z]:[\\/]/.test(path) || /^\\\\/.test(path)
+    || path.split(/[\\/]/).includes('..')) {
     throw new GitError('git/bad-request', `路径必须是仓库内的相对路径：${path}`)
   }
   return path

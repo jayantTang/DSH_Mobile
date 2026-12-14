@@ -123,6 +123,23 @@ jobs:
           DSH_HOME: ${{ runner.temp }}/dsh-home
         run: mkdir -p "$DSH_HOME" && npm test
 
+  node-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 连接器与发图单测（Windows，跨平台用例）
+        working-directory: plugins/mobile-link
+        shell: bash
+        env:
+          DSH_HOME: ${{ runner.temp }}/dsh-home
+        run: |
+          mkdir -p "$DSH_HOME"
+          npm run test:windows
+
   relay-go:
     runs-on: ubuntu-latest
     timeout-minutes: 20

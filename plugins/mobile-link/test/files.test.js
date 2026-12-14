@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FileInbox, FILE_BEGIN, FILE_CHUNK, FILE_END, isFileMethod } from '../lib/files.js'
+import { FileInbox, FILE_BEGIN, FILE_CHUNK, FILE_END, isFileMethod, safeFileName } from '../lib/files.js'
 
 // 隔离：收件箱在 `$DSH_HOME/inbox`。这条用例以前直接写真实 `~/.dsh/inbox`，
 // 换到临时目录后既不会污染本机数据，也真的能验证隔离本身（宪法第 III 条）。
@@ -91,6 +91,15 @@ test('a chunked transfer lands byte-for-byte', () => {
   // Nothing half-written is left behind for the agent to trip over.
   assert.equal(existsSync(join(directory, '.report.pdf.part')), false)
   cleanup()
+})
+
+test('uploaded names are made safe for Windows as well as POSIX', () => {
+  assert.equal(safeFileName('C:\\Users\\me\\report.pdf'), 'report.pdf')
+  assert.equal(safeFileName('..\\..\\evil.txt'), 'evil.txt')
+  assert.equal(safeFileName('a<b>:c|d?.txt'), 'a_b__c_d_.txt')
+  assert.equal(safeFileName('CON.txt'), '_CON.txt')
+  assert.equal(safeFileName('name. . '), 'name')
+  assert.equal(safeFileName(''), 'file')
 })
 
 test('the final name only appears once the transfer completes', () => {

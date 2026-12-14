@@ -72,6 +72,16 @@ your current directory instead of resolving it inside the profile:
 dsh plugin --profile web add ./plugins/mobile-link
 ```
 
+## Windows
+
+The connector and `send_image` are one package on Windows as well: install it
+through the app's plugin page (or the `dsh` shipped with the app / on `PATH`).
+Image preview uses Windows PowerShell `System.Drawing`; the screenshot button
+and clipboard capture use PowerShell/WinForms, so Windows must have Windows
+PowerShell available. Screenshots fail with a readable error on the lock screen
+or secure desktop. If an older `dsh-plugin-send-image` is still installed,
+remove it before enabling the connector; the panel shows the migration prompt.
+
 ## Use
 
 1. Register this computer with a relay (once). Open the **移动端连接** panel at the

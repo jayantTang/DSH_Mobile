@@ -36,9 +36,9 @@ Host 的附件服务**可写**（`ctx.attachments.saveImage`），而工具结�
 
 ## 脚本（`send-image.mjs`）的定位
 
-脚本仍然负责**采集与校验**：`screencapture` / `pngpaste` 的坑、屏幕录制权限的提示、
-格式与大小检查都写在它里面；默认 prepare 模式还会用 macOS 自带的 `sips` 生成预览
-（最长边 2560、JPEG），`send_image` 工具会调用它、拿到一行 JSON 描述符
+脚本仍然负责**采集与校验**：`screencapture` / `pngpaste` 或 Windows PowerShell 的坑、屏幕录制权限的提示、
+格式与大小检查都写在它里面；默认 prepare 模式还会用 macOS 自带的 `sips` 或 Windows PowerShell
+生成预览（最长边 2560、JPEG），`send_image` 工具会调用它、拿到一行 JSON 描述符
 （`{path, name, mediaType, bytes, temporary, previewPath?, previewBytes?}`），再自己去做附件与渲染。
 预览生成失败时描述符里给 `previewError`，原图字段仍然有效，工具会回退到原图归一化。
 
@@ -73,6 +73,8 @@ prompt 直接提交，需要 `$DSH_SESSION_ID`，并且会以用户消息的身�
 
 - `screencapture`（macOS 自带）
 - `pngpaste`（仅剪贴板需要）：`brew install pngpaste`
+- Windows：系统自带的 PowerShell（图片预览用 `System.Drawing`，截图与剪贴板用 WinForms）；
+  锁屏或安全桌面下无法截屏
 - 屏幕录制授权（仅截图需要）：macOS 把它给**应用**，不是给脚本。
   若报 `could not create image from display`，是运行 DSH 的那个程序没拿到授权 —— 在
   「系统设置 → 隐私与安全性 → 屏幕录制」里勾选它（官方桌面版是「DeepSeek Harness」），

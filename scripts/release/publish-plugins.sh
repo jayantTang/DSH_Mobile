@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 把三个插件包发到 npm —— 一次跑完，失败即停。
+# 把两个插件包发到 npm —— 一次跑完，失败即停。
 #
 #   scripts/release/publish-plugins.sh                 # 只自检 + 干跑，不发布
 #   scripts/release/publish-plugins.sh --publish       # 真的发布（需要先 npm login）
@@ -9,7 +9,7 @@
 #   scripts/release/publish-plugins.sh --staged        # 只列 npm 上「待批准」的暂存版本
 #
 # 为什么要有这个脚本：
-#   * 三个包的元数据必须一致（repository / homepage / bugs / keywords / files），
+#   * 两个包的元数据必须一致（repository / homepage / bugs / keywords / files），
 #     手工改容易漏一个，而 npm 上的元数据发出去就改不回来了（只能发新版本）。
 #   * `dsh plugin add` 装的就是 npm 上的东西，包内容错了等于安装路径坏了——
 #     所以发布前先 `npm pack` 干跑，把**将被打包的文件**逐个打出来。
@@ -27,7 +27,7 @@
 #   3. 这个账号的 2FA 是 security key，没有 6 位码可填：`npm publish` 会回 EOTP，并在终端
 #      打印一条认证链接（`Authenticate your account at: https://www.npmjs.com/auth/cli/<uuid>`）。
 #      把那条链接换到手机浏览器打开、确认一下就行 —— CLI 是轮询 registry 的 doneUrl 拿凭据，
-#      **不依赖本机浏览器回调**（2026-10-12 人不在电脑旁，三个包就是这么发完的）。
+#      **不依赖本机浏览器回调**（2026-10-12 人不在电脑旁，两个包就是这么发完的）。
 #      `--otp` 只在手里真有 6 位码时才有用。
 #   4. **暂存发布（staged publishing）会挡住重发同一个版本号**：npm 先把版本放进「待批准」
 #      队列，同名版本没被批准、也没被删掉之前，再发回 409
@@ -51,7 +51,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --publish) PUBLISH=1; shift ;;
     --only) ONLY="${2:-}"; shift 2 ;;
-    # 账号开了两步验证时，npm 要求每次发布带一次性验证码。三个包要在同一个 30 秒窗口里
+    # 账号开了两步验证时，npm 要求每次发布带一次性验证码。两个包要在同一个 30 秒窗口里
     # 发完（本脚本按顺序发，通常够），所以码从命令行传进来，命令里不留痕。
     --otp) OTP="${2:-}"; shift 2 ;;
     --staged) STAGED_ONLY=1; shift ;;
@@ -221,7 +221,7 @@ if [ "$PUBLISH" != "1" ]; then
   * 每条 npm 命令都显式带官方源：`--registry=https://registry.npmjs.org`。token 是**按
     registry 存**的（本机 registry 以前指向 npmmirror，现在 ~/.npmrc 里是官方源，但这条
     习惯仍然有效），不带时可能命中镜像并报「未登录」。
-  * 三个包都没有 scope，所以不会遇到「scope 需要付费组织」的问题。
+  * 两个包都没有 scope，所以不会遇到「scope 需要付费组织」的问题。
   * 真发布时 npm 会打印一条 `https://www.npmjs.com/auth/cli/<uuid>` 认证链接——换成手机
     浏览器打开确认即可，CLI 自己会轮询拿凭据。
   * 发完检查一遍：npm view <name> dist.tarball，再在一台干净机器上
@@ -243,8 +243,8 @@ fi
 # 2026-10-12 实测走得通的发布路径是**网页认证**：`npm login --auth-type=web` 登录一次
 # （手机浏览器就能完成，CLI 轮询 registry 的 doneUrl），之后 `npm publish` 再打印一条
 # auth/cli 链接要一次 presence 确认。
-# 三个包**各自**干跑一次。只验第一个包等于赌另外两个的 `files` 也写对了——而它们
-# 是不同的清单（比如 send-image 必须带上 lib/send-image.mjs，否则装出来跑不了）。
+# 两个包**各自**干跑一次。只验第一个包等于赌另外两个的 `files` 也写对了——而它们
+# 是不同的清单（比如连接器必须带上 lib/send-image/send-image.mjs 与 Windows 辅助脚本，否则装出来跑不了）。
 # 打包都失败就没必要往下走，所以这里失败即 die。
 for name in "${PACKAGES[@]}"; do
   [ -n "$ONLY" ] && [ "$ONLY" != "$name" ] && continue
@@ -257,7 +257,7 @@ done
 
 say "发布"
 # 累积式：脚本头是 `set -euo pipefail`，一个包发失败会让整脚本当场退出，
-# 于是「谁已经发出去了」无从得知，剩下的也没机会发。三个包共用一个 30 秒 OTP
+# 于是「谁已经发出去了」无从得知，剩下的也没机会发。两个包共用一个 30 秒 OTP
 # 窗口，这个失败模式是现实会碰到的，所以这里自己收着错误、跑完再一起报。
 published=()
 failed=()

@@ -40,7 +40,7 @@
 | 部署目标 | 代码来源 | 发布命令 | 生效方式 | 版本标识 |
 |---|---|---|---|---|
 | **iOS App** | `ios/DSHMobile/` | `./scripts/release/deploy-ota.sh`（开发版）/ `deploy-testflight.sh`（对外） | 开发版走 OTA 安装页；**用户版本只经 TestFlight** | `CFBundleShortVersionString` + `CFBundleVersion`（时间戳） |
-| **电脑端连接器 + 插件（本机）** | `plugins/` | `./scripts/install/install-plugin.sh` | 安装时由宿主挂载；源码改动保存即热更，替换同名包或改 skill 才需重启 | 各自 `package.json` 的语义化版本，连接器把它当 `SERVER_VERSION` 回显给 App |
+| **电脑端连接器 + 插件（本机）** | `plugins/` | `./scripts/install/install-plugin.sh` | 安装时由宿主挂载；源码改动保存即热更；registry 安装可由宿主官方更新接口更新，绕过管理器替换同名包或改 skill 才需重启 | 各自 `package.json` 的语义化版本，连接器把它当 `SERVER_VERSION` 回显给 App |
 | **电脑端连接器 + 插件（发给别人）** | npm 上的同名包 | `scripts/release/publish-plugins.sh --publish` | 对方 `dsh plugin add` | 同上；线上真值以 `npm view <name> version` 为准 |
 | **公网中转** | `relay-go/` | `relay-go/deploy` 安装 | 服务重启 | `/healthz` 的 `version`（协议版本）与 `relayVersion`（`go-X.Y.Z`）+ `build`（commit/部署时刻） |
 | **信件服务** | `mail/` | `mail/deploy/deploy.sh` | 服务重启 | 该服务 `/healthz` 的 `version`（同一个构建号口径） |

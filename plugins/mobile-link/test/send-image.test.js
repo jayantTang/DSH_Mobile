@@ -8,6 +8,7 @@ import {
   buildArgs, describeSend, discardPrepared, name, publish,
   registerSendImage, renderResult, resolveSource, scriptPath,
 } from '../lib/send-image/index.js'
+import { capture, fileNameOf, generatePreview, parseWindowsPixelSize } from '../lib/send-image/send-image.mjs'
 
 /** A 1×1 PNG: real bytes, so the print-and-parse path is exercised for real. */
 function fixturePng() {
@@ -555,4 +556,46 @@ test('execute refuses without a source before touching the script', async () => 
   const result = await tool.execute({}, {})
   assert.equal(result.ok, false)
   assert.match(result.error, /需要 file/)
+})
+
+test('Windows preview generation dispatches to the PowerShell image helper', () => {
+  const calls = []
+  const result = generatePreview('C:\\tmp\\photo.png', 'image/png', {
+    platform: 'win32',
+    execFileSync(command, args) {
+      calls.push([command, args])
+      return args.includes('size') ? '4000 3000\r\n' : ''
+    },
+    statSync: () => ({ size: 1234 }),
+    copyFileSync: () => {},
+    unlinkSync: () => {},
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.mediaType, 'image/jpeg')
+  assert.equal(result.bytes, 1234)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0][0], 'powershell.exe')
+  assert.ok(calls[0][1].some((arg) => arg.endsWith('win-image.ps1')))
+  assert.ok(calls[0][1].includes('size'))
+  assert.ok(calls[1][1].includes('resize'))
+  assert.ok(calls[1][1].includes('2309'), '4000×3000 的预览目标边按 400 万像素上限算出')
+})
+
+test('Windows capture and clipboard call the Windows helper, not macOS commands', () => {
+  const calls = []
+  const run = (command, args) => { calls.push([command, args]) }
+  assert.match(capture('screenshot', 'win32', run), /dsh-image-.*\.png$/)
+  assert.match(calls[0][0], /powershell\.exe$/)
+  assert.ok(calls[0][1].some((arg) => arg.endsWith('win-capture.ps1')))
+  assert.ok(calls[0][1].includes('screenshot'))
+  capture('clipboard', 'win32', run)
+  assert.ok(calls[1][1].includes('clipboard'))
+  assert.throws(() => capture('screenshot', 'linux', run), /不支持/)
+})
+
+test('Windows pixel-size output and file names parse without platform assumptions', () => {
+  assert.deepEqual(parseWindowsPixelSize('4000 3000\r\n'), { width: 4000, height: 3000 })
+  assert.equal(parseWindowsPixelSize('not numbers'), null)
+  assert.equal(fileNameOf('C:\\Users\\me\\shot.png'), 'shot.png')
+  assert.equal(fileNameOf('/tmp/a/b.jpg'), 'b.jpg')
 })

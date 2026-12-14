@@ -27,6 +27,11 @@ for source in "$REPO"/skills/*/; do
     cp -p "$file" "$SKILLS_HOME/$name/"
     chmod +x "$SKILLS_HOME/$name/$(basename "$file")"
   done
+  # Windows 辅助脚本与入口脚本同目录，随 skill 一起安装。
+  for file in "$source"*.ps1; do
+    [ -e "$file" ] || continue
+    cp -p "$file" "$SKILLS_HOME/$name/"
+  done
   ls "$SKILLS_HOME/$name"
 done
 

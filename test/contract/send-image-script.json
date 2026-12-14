@@ -4,6 +4,14 @@
     {
       "file": "plugins/mobile-link/lib/send-image/send-image.mjs",
       "canonical": "skills/send-image/send-image.mjs"
+    },
+    {
+      "file": "plugins/mobile-link/lib/send-image/win-image.ps1",
+      "canonical": "skills/send-image/win-image.ps1"
+    },
+    {
+      "file": "plugins/mobile-link/lib/send-image/win-capture.ps1",
+      "canonical": "skills/send-image/win-capture.ps1"
     }
   ]
 }

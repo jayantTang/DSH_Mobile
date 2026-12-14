@@ -95,7 +95,7 @@ function asRecord(value) {
  */
 export function detectHostForm({ argv = process.argv, execPath = process.execPath } = {}) {
   if (/dsh-desktop-host/.test(argv[1] ?? '')) return 'desktop'
-  if (/DeepSeek Harness\.app|dsh-desktop-host/.test(execPath)) return 'desktop'
+  if (/DeepSeek Harness\.app|DeepSeek Harness\.exe|dsh-desktop-host/i.test(execPath)) return 'desktop'
   return 'web'
 }
 

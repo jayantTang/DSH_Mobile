@@ -45,7 +45,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "test:windows": "node --test test/host-endpoint.test.js test/plugin.test.js test/files.test.js test/status.test.js test/client-bundle.test.js test/send-image.test.js test/send-image-capture.test.js test/send-image-screenshot-route.test.js test/send-image-client-bundle.test.js"
   },
   "dsh": {
     "bundle": {

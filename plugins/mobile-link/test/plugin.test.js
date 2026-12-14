@@ -513,6 +513,8 @@ test('detectHostForm reads evidence from the process, never from inherited env',
   // 官方桌面版：入口脚本是私有的 dsh-desktop-host，或可执行文件在应用包里。
   assert.equal(plugin.detectHostForm({ argv: ['node', '/x/@deepseek-ai/dsh-desktop-host/lib/index.js'], execPath: '/usr/bin/node' }), 'desktop')
   assert.equal(plugin.detectHostForm({ argv: ['node', '/x/bin/dsh', 'web'], execPath: '/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness' }), 'desktop')
+  assert.equal(plugin.detectHostForm({ argv: ['node', 'C:\\x\\dsh-desktop-host\\lib\\index.js'], execPath: 'C:\\Windows\\node.exe' }), 'desktop')
+  assert.equal(plugin.detectHostForm({ argv: ['node', 'C:\\x\\dsh'], execPath: 'C:\\Program Files\\DeepSeek Harness\\DeepSeek Harness.exe' }), 'desktop')
   // 命令行 web 版：普通 node + dsh 入口。
   assert.equal(plugin.detectHostForm({ argv: ['node', '/x/bin/dsh', 'web'], execPath: '/opt/homebrew/bin/node' }), 'web')
 })

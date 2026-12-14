@@ -2489,6 +2489,25 @@ function installSendImageClient(ctx, React, primitives, ui) {
     }
   }
 
+  function detectPlatformKind() {
+    try {
+      const flag = globalThis.document?.documentElement?.dataset?.platform
+      if (typeof flag === 'string' && flag) return flag
+    } catch { /* 读不到就往下走 */ }
+    try {
+      const ua = String(globalThis.navigator?.userAgent ?? '')
+      if (/Windows/i.test(ua)) return 'win32'
+      if (/Mac|iPhone|iPad|iPod/i.test(ua)) return 'darwin'
+      if (/Linux|X11/i.test(ua)) return 'linux'
+    } catch { /* 读不到就按未知处理 */ }
+    return ''
+  }
+
+  function screenshotSupported() {
+    const kind = detectPlatformKind()
+    return kind === '' || kind === 'darwin' || kind === 'win32'
+  }
+
   /** 按钮正面：`截图 ⌥⌘S`（Windows 为 `截图 Ctrl+Alt+S`）——热键直接写在字上，不做悬停提示。 */
   function buttonText(isMac) {
     return `${BUTTON_TEXT} ${isMac ? '⌥⌘S' : 'Ctrl+Alt+S'}`
@@ -2795,19 +2814,21 @@ function installSendImageClient(ctx, React, primitives, ui) {
   } catch (error) {
     report(ctx, `发图页面资源没起来：${describe(error)}`)
   }
-  try {
-    registerButton(ctx, state, React, primitives)
-  } catch (error) {
-    report(ctx, `输入区按钮没注册上：${describe(error)}`)
-  }
-  try {
-    if (typeof ctx.inject === 'function') {
-      ctx.inject(['shortcuts'], (scope) => registerShortcut(scope, state))
-    } else {
-      registerShortcut(ctx, state)
+  if (screenshotSupported()) {
+    try {
+      registerButton(ctx, state, React, primitives)
+    } catch (error) {
+      report(ctx, `输入区按钮没注册上：${describe(error)}`)
     }
-  } catch (error) {
-    report(ctx, `快捷键没注册上（按钮仍可用）：${describe(error)}`)
+    try {
+      if (typeof ctx.inject === 'function') {
+        ctx.inject(['shortcuts'], (scope) => registerShortcut(scope, state))
+      } else {
+        registerShortcut(ctx, state)
+      }
+    } catch (error) {
+      report(ctx, `快捷键没注册上（按钮仍可用）：${describe(error)}`)
+    }
   }
   try {
     registerSendImageToolview(ctx)

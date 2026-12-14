@@ -29,7 +29,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { extname, join, resolve } from 'node:path'
+import { basename, extname, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
@@ -74,6 +74,16 @@ const PREVIEW_JPEG_QUALITY = 85
 
 /** 默认依赖：测试可替换，CLI 行为不变。 */
 const PREVIEW_DEPS = { execFileSync, statSync, copyFileSync, unlinkSync }
+const POWERSHELL = 'powershell.exe'
+const WIN_CAPTURE_SCRIPT = fileURLToPath(new URL('./win-capture.ps1', import.meta.url))
+const WIN_IMAGE_SCRIPT = fileURLToPath(new URL('./win-image.ps1', import.meta.url))
+
+function powershell(script, args) {
+  return [
+    POWERSHELL,
+    ['-NoProfile', '-NonInteractive', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', script, ...args],
+  ]
+}
 
 function parseArgs(argv) {
   const args = { caption: '', screenshots: 0 }
@@ -186,42 +196,117 @@ class Client {
  *
  * Exported for testing: this string is the whole user-facing recovery path.
  */
-export function explainCaptureFailure(error) {
-  const stderr = String(error?.stderr ?? '').trim()
-  if (/could not create image from display|not authorized|denied|declined/i.test(stderr)) {
-    return (
-      '屏幕录制权限没有生效。在「系统设置 → 隐私与安全性 → 屏幕录制」里勾选运行 DSH 的那个程序'
-      + '（官方桌面版是「DeepSeek Harness」），然后完全退出并重新打开它 —— '
-      + 'macOS 只把权限交给重新启动后的进程。' +
-      `（原始错误：${stderr || 'screencapture 失败'}）`
+const MAC_PLATFORM = {
+  dimensionTool: 'sips',
+  explainFailure(error) {
+    const stderr = String(error?.stderr ?? '').trim()
+    if (/could not create image from display|not authorized|denied|declined/i.test(stderr)) {
+      return (
+        '屏幕录制权限没有生效。在「系统设置 → 隐私与安全性 → 屏幕录制」里勾选运行 DSH 的那个程序'
+        + '（官方桌面版是「DeepSeek Harness」），然后完全退出并重新打开它 —— '
+        + 'macOS 只把权限交给重新启动后的进程。' +
+        `（原始错误：${stderr || 'screencapture 失败'}）`
+      )
+    }
+    return `截屏失败：${stderr || error?.message || 'screencapture 失败'}`
+  },
+  capture(kind, out, run) {
+    if (kind === 'clipboard') {
+      // `pngpaste` writes nothing when the clipboard has no image.
+      try {
+        run('pngpaste', [out], { stdio: 'ignore' })
+        return out
+      } catch {
+        throw new Error('剪贴板里没有图片（需要安装 pngpaste：brew install pngpaste）')
+      }
+    }
+    try {
+      run('screencapture', ['-x', out], { stdio: ['ignore', 'ignore', 'pipe'] })
+    } catch (error) {
+      throw new Error(this.explainFailure(error))
+    }
+    return out
+  },
+  readDimensions(run, path) {
+    const stdout = run(
+      'sips',
+      ['-g', 'pixelWidth', '-g', 'pixelHeight', path],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     )
-  }
-  return `截屏失败：${stderr || error?.message || 'screencapture 失败'}`
+    return parsePixelSize(stdout)
+  },
+  resize(run, path, preview, edge) {
+    // `-Z` 按最长边等比缩放；目标边长同时满足边上限与像素上限（见 previewTargetEdge）。
+    run(
+      'sips',
+      [
+        '-Z', String(edge),
+        '-s', 'format', 'jpeg',
+        '-s', 'formatOptions', String(PREVIEW_JPEG_QUALITY),
+        path,
+        '--out', preview,
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'] },
+    )
+  },
+}
+
+const WINDOWS_PLATFORM = {
+  dimensionTool: 'Windows 成像工具',
+  explainFailure(error) {
+    const stderr = String(error?.stderr ?? '').trim()
+    if (/denied|declined|access|locked|desktop/i.test(stderr)) {
+      return `Windows 暂时无法截屏（可能处于锁屏或安全桌面）：${stderr || '桌面不可用'}`
+    }
+    return `截屏失败：${stderr || error?.message || 'Windows 截屏失败'}`
+  },
+  capture(kind, out, run) {
+    const [command, args] = powershell(WIN_CAPTURE_SCRIPT, ['-Mode', kind, '-Out', out])
+    try {
+      run(command, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+      return out
+    } catch (error) {
+      const stderr = String(error?.stderr ?? '').trim()
+      if (kind === 'clipboard') {
+        throw new Error(`剪贴板里没有图片（${stderr || 'Windows 剪贴板没有可读取的图像'}）`)
+      }
+      throw new Error(this.explainFailure(error))
+    }
+  },
+  readDimensions(run, path) {
+    const [command, args] = powershell(WIN_IMAGE_SCRIPT, ['-Mode', 'size', '-Path', path])
+    const stdout = run(command, args, {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    })
+    return parseWindowsPixelSize(stdout)
+  },
+  resize(run, path, preview, edge) {
+    const [command, args] = powershell(WIN_IMAGE_SCRIPT, [
+      '-Mode', 'resize', '-Path', path, '-Out', preview,
+      '-Edge', String(edge), '-Quality', String(PREVIEW_JPEG_QUALITY),
+    ])
+    run(command, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+  },
+}
+
+const PLATFORMS = { darwin: MAC_PLATFORM, win32: WINDOWS_PLATFORM }
+
+export function explainCaptureFailure(error, platform = process.platform) {
+  const adapter = PLATFORMS[platform]
+  if (adapter) return adapter.explainFailure(error)
+  return `截屏失败：${error?.stderr || error?.message || String(error)}`
 }
 
 /** Capture the screen, or pull an image off the clipboard. */
-function capture(kind) {
-  const out = join(tmpdir(), `dsh-image-${randomUUID()}.png`)
-  if (kind === 'clipboard') {
-    // `-c` reads the clipboard; when it holds no image the file is never made.
-    execFileSync('pngpaste', [out], { stdio: 'ignore' })
-    return out
-  }
-  try {
-    execFileSync('screencapture', ['-x', out], { stdio: ['ignore', 'ignore', 'pipe'] })
-  } catch (error) {
-    throw new Error(explainCaptureFailure(error))
-  }
-  return out
+export function capture(kind, platform = process.platform, run = execFileSync) {
+  const adapter = PLATFORMS[platform]
+  if (!adapter) throw new Error('当前平台不支持截图与剪贴板')
+  return adapter.capture(kind, join(tmpdir(), `dsh-image-${randomUUID()}.png`), run)
 }
 
 function loadImage(args) {
   if (args.clipboard) {
-    try {
-      return { path: capture('clipboard'), temporary: true }
-    } catch {
-      throw new Error('剪贴板里没有图片（需要安装 pngpaste：brew install pngpaste）')
-    }
+    return { path: capture('clipboard'), temporary: true }
   }
   if (args.screenshot) {
     return { path: capture('screenshot'), temporary: true }
@@ -246,6 +331,20 @@ export function parsePixelSize(stdout) {
   if (!Number.isFinite(parsed.width) || !Number.isFinite(parsed.height)) return null
   if (parsed.width <= 0 || parsed.height <= 0) return null
   return parsed
+}
+
+/** Windows 预览脚本输出的 `WIDTH HEIGHT`。 */
+export function parseWindowsPixelSize(stdout) {
+  for (const line of String(stdout ?? '').split(/\r?\n/)) {
+    const match = /^(\d+)\s+(\d+)\s*$/.exec(line)
+    if (!match) continue
+    const width = Number(match[1])
+    const height = Number(match[2])
+    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+      return { width, height }
+    }
+  }
+  return null
 }
 
 /** 是否需要交给 sips 缩到预览口径；小图不缩放，避免无谓的重编码。 */
@@ -285,6 +384,8 @@ export function generatePreview(path, mediaType, deps = {}) {
   const stat = deps.statSync ?? PREVIEW_DEPS.statSync
   const copy = deps.copyFileSync ?? PREVIEW_DEPS.copyFileSync
   const remove = deps.unlinkSync ?? PREVIEW_DEPS.unlinkSync
+  const platform = deps.platform ?? process.platform
+  const adapter = PLATFORMS[platform]
   const accepted = Object.values(MEDIA_TYPES)
 
   if (!mediaType || !accepted.includes(mediaType)) {
@@ -293,43 +394,31 @@ export function generatePreview(path, mediaType, deps = {}) {
       error: `无法生成预览：不支持的图片格式 ${extname(path) || '(无扩展名)'}；请按文件发送。`,
     }
   }
+  if (!adapter) {
+    return { ok: false, error: '无法生成预览：当前平台不支持图片预览。' }
+  }
 
   let dimensions
   try {
-    const stdout = run(
-      'sips',
-      ['-g', 'pixelWidth', '-g', 'pixelHeight', path],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    )
-    dimensions = parsePixelSize(stdout)
+    dimensions = adapter.readDimensions(run, path)
   } catch (error) {
-    return { ok: false, error: `无法生成预览：${sipsReason(error)}` }
+    return { ok: false, error: `无法生成预览：${previewReason(error)}` }
   }
   if (!dimensions) {
-    return { ok: false, error: '无法生成预览：读不到图片尺寸（sips 未返回 pixelWidth/pixelHeight）' }
+    return { ok: false, error: `无法生成预览：读不到图片尺寸（${adapter.dimensionTool} 未返回宽高）` }
   }
 
   if (needsPreviewResize(dimensions)) {
     const preview = join(tmpdir(), `dsh-image-preview-${randomUUID()}.jpg`)
     try {
-      // `-Z` 按最长边等比缩放；目标边长同时满足边上限与像素上限（见 previewTargetEdge）。
-      run(
-        'sips',
-        [
-          '-Z', String(previewTargetEdge(dimensions)),
-          '-s', 'format', 'jpeg',
-          '-s', 'formatOptions', String(PREVIEW_JPEG_QUALITY),
-          path,
-          '--out', preview,
-        ],
-        { stdio: ['ignore', 'ignore', 'pipe'] },
-      )
+      const edge = previewTargetEdge(dimensions)
+      adapter.resize(run, path, preview, edge)
       const size = stat(preview).size
-      if (!Number.isFinite(size) || size <= 0) throw new Error('sips 没有写出预览文件')
+      if (!Number.isFinite(size) || size <= 0) throw new Error('平台工具没有写出预览文件')
       return { ok: true, path: preview, bytes: size, mediaType: 'image/jpeg', temporary: true }
     } catch (error) {
       try { remove(preview) } catch { /* 半截文件，删不掉也不影响结果 */ }
-      return { ok: false, error: `无法生成预览：${sipsReason(error)}` }
+      return { ok: false, error: `无法生成预览：${previewReason(error)}` }
     }
   }
 
@@ -344,14 +433,19 @@ export function generatePreview(path, mediaType, deps = {}) {
     return { ok: true, path: preview, bytes: size, mediaType, temporary: true }
   } catch (error) {
     try { remove(preview) } catch { /* 同上 */ }
-    return { ok: false, error: `无法生成预览：${sipsReason(error)}` }
+    return { ok: false, error: `无法生成预览：${previewReason(error)}` }
   }
 }
 
-/** 把 sips / 文件系统的错误压成一句能放进 previewError 的原因。 */
-function sipsReason(error) {
+/** 把平台工具 / 文件系统的错误压成一句能放进 previewError 的原因。 */
+function previewReason(error) {
   const stderr = String(error?.stderr ?? '').trim()
   return stderr || error?.message || String(error)
+}
+
+/** 跨平台取文件名：Windows 路径的反斜杠不能被当成文件名字符。 */
+export function fileNameOf(path) {
+  return basename(String(path ?? '').replaceAll('\\', '/'))
 }
 
 /** 默认 prepare 的 JSON 描述符：既有字段不动，预览成功才附加预览字段。 */
@@ -391,7 +485,7 @@ async function main() {
   }
 
   const mediaType = MEDIA_TYPES[extname(path).toLowerCase()]
-  const name = path.split('/').pop()
+  const name = fileNameOf(path)
 
   // Default: hand the caller everything it needs to publish the picture itself.
   if (!args.viaPrompt) {

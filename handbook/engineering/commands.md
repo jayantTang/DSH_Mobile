@@ -26,7 +26,8 @@ npm run check:lanes -- --changed <file>       # 输出本次改动必须执行�
 cd ios/DSHMobile && xcodebuild -scheme DSHMobile \
   -destination 'platform=iOS Simulator,name=DSH-Test' build
 
-# 安装到本机：仅在首次安装或替换同名包（升级）时执行；插件源码改动走热更。
+# 安装到本机：仅在首次安装或迁移安装方式（如 link→npm）时执行；插件源码改动走热更，
+# registry 安装的升级走宿主插件页或官方更新接口。
 ./scripts/install/install-all.sh
 
 # 发布 App（OTA）

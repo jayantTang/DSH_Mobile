@@ -152,7 +152,7 @@ test('diff of a staged file can be asked for separately', async () => {
 
 test('diff refuses a path outside the repository', async () => {
   await withFixture(async (root) => {
-    for (const path of ['/etc/hosts', '../outside.txt']) {
+    for (const path of ['/etc/hosts', '../outside.txt', '..\\outside.txt', 'C:\\Windows\\win.ini']) {
       await assert.rejects(
         () => bridge().handle(GIT_DIFF, { cwd: root, path }),
         (error) => error.code === 'git/bad-request',

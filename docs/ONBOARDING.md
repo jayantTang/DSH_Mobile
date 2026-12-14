@@ -77,6 +77,12 @@ dsh plugin --profile web add dsh-plugin-mobile-link
 
 > 登记在「移动端连接」面板里完成，不需要重启宿主；无头安装才走第 4 步的命令行。
 
+**Windows**：桌面版同样通过应用内插件页安装连接器；命令行使用应用自带的 `dsh` 或 `PATH` 上的 `dsh`。
+连接器与发图能力是同一个包，Windows 上的图片预览、截图与剪贴板使用系统 PowerShell；
+锁屏或安全桌面下截图会返回明确失败。若还装有旧的 `dsh-plugin-send-image`，先移除再用连接器。
+Windows 实机验证项见发布记录。
+
+
 ## 从自研外壳迁移
 
 我们自己的 `DSH.app`（自研 macOS 外壳）**自本版起不再支持，并且已经从仓库与本机移除**。

@@ -19,8 +19,11 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const SCREENCAPTURE = '/usr/sbin/screencapture'
+const POWERSHELL = 'powershell.exe'
+const WIN_CAPTURE_SCRIPT = fileURLToPath(new URL('./win-capture.ps1', import.meta.url))
 /** 选区阶段最长等 5 分钟；超时按失败处理，不让请求永久挂着。 */
 export const CAPTURE_TIMEOUT_MS = 5 * 60 * 1000
 /** 成功截下的临时文件保留 7 天，之后在下一次成功截图时清掉。 */
@@ -98,13 +101,25 @@ export function runScreencapture(path, { timeoutMs = CAPTURE_TIMEOUT_MS } = {}) 
   })
 }
 
+/** Windows：PowerShell/WinForms 拖拽选区并保存 PNG。 */
+export function runWindowsCapture(path, { timeoutMs = CAPTURE_TIMEOUT_MS } = {}) {
+  return new Promise((resolve) => {
+    execFile(POWERSHELL, [
+      '-NoProfile', '-NonInteractive', '-Sta', '-ExecutionPolicy', 'Bypass',
+      '-File', WIN_CAPTURE_SCRIPT, '-Mode', 'region', '-Out', path,
+    ], { timeout: timeoutMs, windowsHide: true }, (error, _stdout, stderr) => {
+      resolve({ code: error?.code ?? 0, stderr: String(stderr ?? error?.message ?? '') })
+    })
+  })
+}
+
 /**
  * 截一次图。
  *
  * @returns {Promise<{kind:'ok', path:string} | {kind:'cancelled'|'permission'|'failed'|'unsupported', message?:string}>}
  */
 export async function capture({
-  run = runScreencapture,
+  run,
   home,
   now = Date.now(),
   platform = process.platform,
@@ -115,14 +130,15 @@ export async function capture({
   remove = rmSync,
   prune = pruneScreenshots,
 } = {}) {
-  if (platform !== 'darwin') {
-    return { kind: 'unsupported', message: '窗口内截图目前只支持 macOS。' }
+  if (platform !== 'darwin' && platform !== 'win32') {
+    return { kind: 'unsupported', message: '窗口内截图只支持 macOS 与 Windows。' }
   }
+  const runner = run ?? (platform === 'win32' ? runWindowsCapture : runScreencapture)
   const dir = screenshotDir(home)
   mkdir(dir, { recursive: true })
   const path = join(dir, `shot-${now}.png`)
 
-  const { code = 0, stderr = '' } = (await run(path)) ?? {}
+  const { code = 0, stderr = '' } = (await runner(path)) ?? {}
   let produced = false
   try {
     produced = exists(path) && stat(path).size > 0
