@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  apply, buildArgs, describeSend, discardPrepared, inject, name, publish,
-  renderResult, resolveSource, scriptPath,
-} from '../lib/index.js'
+  buildArgs, describeSend, discardPrepared, name, publish,
+  registerSendImage, renderResult, resolveSource, scriptPath,
+} from '../lib/send-image/index.js'
 
 /** A 1×1 PNG: real bytes, so the print-and-parse path is exercised for real. */
 function fixturePng() {
@@ -57,6 +57,10 @@ function host({ failWith, withSaveFile = false, failSaveFile } = {}) {
     attachments,
     saved,
     savedFiles,
+    inject(services, callback) {
+      if (services.includes('tools')) callback(ctx)
+    },
+    effect() {},
   }
   return ctx
 }
@@ -76,15 +80,14 @@ function fixturePreview() {
 /** Applies the plugin and returns the registered tool and its context. */
 function register(options) {
   const ctx = host(options)
-  apply(ctx)
+  registerSendImage(ctx, { warn() {} })
   assert.ok(ctx.tool, 'apply() registered nothing')
   return { tool: ctx.tool, ctx }
 }
 
-test('exports a Cordis plugin shape', () => {
-  assert.equal(name, 'tool-send-image')
-  // `attachments` is what makes the picture reachable without a user message.
-  assert.deepEqual(inject, ['tools', 'attachments'])
+test('the merged host module keeps the send_image registration entry', () => {
+  assert.equal(name, 'mobile-link-send-image')
+  assert.equal(typeof registerSendImage, 'function')
 })
 
 test('registers the send_image tool with every documented parameter', () => {
@@ -196,7 +199,7 @@ test('the package ships its own copy of the capture script', () => {
   // The package's own copy is what an npm install runs; without it the plugin
   // installs fine and then fails at the first capture. `check:contracts` keeps
   // it byte-identical to the canonical copy under `skills/`.
-  const inPackage = fileURLToPath(new URL('../lib/send-image.mjs', import.meta.url))
+  const inPackage = fileURLToPath(new URL('../lib/send-image/send-image.mjs', import.meta.url))
   assert.ok(existsSync(inPackage), `the package must ship ${inPackage}`)
   assert.ok(readFileSync(inPackage, 'utf8').trim().length > 0, 'it must not be empty')
 })

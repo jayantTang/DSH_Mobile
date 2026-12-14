@@ -10,7 +10,7 @@ whenToUse: 当用户要看某个视觉结果时使用——界面长什么样、
 
 ## 怎么发（首选）
 
-**用 `send_image` 工具**（`plugins/send-image` 提供）：
+**用 `send_image` 工具**（连接器插件 `plugins/mobile-link` 提供）：
 
 ```
 send_image(file: "/tmp/render.png", caption: "渲染结果")

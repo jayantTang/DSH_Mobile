@@ -24,15 +24,15 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { registerScreenshotRoute } from './screenshot-route.js'
-import { appendIndex, indexEntry } from './image-originals.js'
+import { appendIndex, indexEntry } from '../image-originals.js'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
 const run = promisify(execFile)
 
-const name = 'tool-send-image'
-const inject = ['tools', 'attachments']
+/** 连接器包把发图能力挂在同一行里；这里不再单独声明插件名或必需服务。 */
+const name = 'mobile-link-send-image'
 
 /**
  * Where the script lives.
@@ -62,7 +62,7 @@ function scriptPath() {
     fileURLToPath(new URL('./send-image.mjs', import.meta.url)),
     join(home, 'skills', 'send-image', 'send-image.mjs'),
     // 仓库 checkout 里的 skill：只在仓库里成立。
-    fileURLToPath(new URL('../../../skills/send-image/send-image.mjs', import.meta.url)),
+    fileURLToPath(new URL('../../../../skills/send-image/send-image.mjs', import.meta.url)),
   ]
   return candidates.find((path) => existsSync(path))
 }
@@ -257,7 +257,7 @@ export async function publish({
     originalError,
   })
   if (legacyDescriptor && previewBytes === bytes) {
-    detail += '；采集脚本为旧版，未生成预览（请重新安装 dsh-plugin-send-image）'
+    detail += '；采集脚本为旧版，未生成预览（请重新安装 dsh-plugin-mobile-link）'
   }
 
   return {
@@ -370,7 +370,7 @@ async function executeSendImage(ctx, args) {
     return {
       ok: false,
       error: '找不到采集脚本（send-image.mjs），这个插件本应自带它。'
-        + '请重新安装 dsh-plugin-send-image（例如 dsh plugin add dsh-plugin-send-image）；'
+        + '请重新安装 dsh-plugin-mobile-link（例如 dsh plugin add dsh-plugin-mobile-link）；'
         + '若只是手工删过文件，重装即可恢复。',
     }
   }
@@ -409,7 +409,7 @@ async function executeSendImage(ctx, args) {
 }
 
 /** 面向 agent 的工具：始终在模型的工具表里。 */
-function registerTool(ctx) {
+function registerTool(ctx, logger) {
   ctx.tools.register({
     name: 'send_image',
     description,
@@ -427,31 +427,47 @@ function registerTool(ctx) {
         return parts
       },
     },
-    execute: (args) => executeSendImage(ctx, args),
+    execute: (args) => executeSendImage({ ...ctx, logger: ctx.logger ?? logger }, args),
   })
 }
 
 /**
  * 宿主半边：agent 工具 + 用户侧截图路由。
  *
- * 路由必须**同时**注入 `connection`：围栏服务只在被注入的作用域里取得到（`ctx.get('connection')`
- * 在插件作用域返回 undefined，001 记过这个坑）。分开注入的写法会让围栏永远取不到、把每个请求都
- * 判成"不可用"而 403——路由看起来注册成功，实际不可用。
- *
- * 生命期：路由的 disposer 交给 `scope.effect`，插件被禁用时路由随之撤销（热插拔的一半在宿主侧）。
+ * 连接器本身不是工具插件：`tools` / `attachments` 和 `webServer` / `connection` 都是可选注入，
+ * 缺任一服务时只让对应能力亮不起来，不拖垮移动连接链路。路由的 disposer 交给 `scope.effect`，
+ * 连接器被禁用时路由随之撤销。
  */
-function apply(ctx) {
-  registerTool(ctx)
-  ctx.inject?.(['webServer', 'connection'], (scope) => {
-    const dispose = registerScreenshotRoute(scope, { logger: ctx.logger })
-    scope.effect?.(() => () => {
+export function registerSendImage(ctx, logger = ctx.logger ?? console) {
+  try {
+    ctx.inject?.(['tools', 'attachments'], (scope) => {
       try {
-        dispose()
-      } catch {
-        /* route table already torn down */
+        registerTool(scope, logger)
+      } catch (error) {
+        logger.warn?.(`mobile-link: send_image tool unavailable: ${error instanceof Error ? error.message : error}`)
       }
-    }, 'send-image: screenshot route')
-  })
+    })
+  } catch (error) {
+    logger.warn?.(`mobile-link: send_image injection unavailable: ${error instanceof Error ? error.message : error}`)
+  }
+  try {
+    ctx.inject?.(['webServer', 'connection'], (scope) => {
+      try {
+        const dispose = registerScreenshotRoute(scope, { logger })
+        scope.effect?.(() => () => {
+          try {
+            dispose()
+          } catch {
+            /* route table already torn down */
+          }
+        }, 'mobile-link: send-image screenshot route')
+      } catch (error) {
+        logger.warn?.(`mobile-link: screenshot route unavailable: ${error instanceof Error ? error.message : error}`)
+      }
+    })
+  } catch (error) {
+    logger.warn?.(`mobile-link: screenshot route injection unavailable: ${error instanceof Error ? error.message : error}`)
+  }
 }
 
-export { apply, inject, name, scriptPath }
+export { name, scriptPath }

@@ -9,7 +9,7 @@
 | 协议核心 | `ios/DSHMobile/DSHKit` | 独立 Swift Package，零 UI 依赖，可在 macOS 上运行单测 |
 | iOS App | `ios/DSHMobile/DSHMobile` | SwiftUI，iOS 17+ |
 | 电脑侧连接器 | `plugins/mobile-link` | DSH 插件（Node ESM），随 `dsh web` 启动 |
-| 图片插件 | `plugins/send-image`、`plugins/doubao-image` | DSH 插件 |
+| 图片插件 | `plugins/mobile-link`（含 `send_image` 与截图入口）、`plugins/doubao-image` | DSH 插件 |
 | 公网中转 | `relay-go/` | Go 单二进制 + SQLite，systemd 沙箱 + Caddy 路由片段（`relay-go/deploy/`） |
 | 仿真器测试台 | `test/` | Node 驱动 XCUITest，带报告契约与 lint |
 

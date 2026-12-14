@@ -95,6 +95,11 @@ public struct SessionListView: View {
                         if let url = URL(string: published.installPage) { openURL(url) }
                     }
                 }
+                if store.showsClientUpdateNotice {
+                    ClientUpdateBanner(required: store.minClientBuild ?? "") {
+                        if let url = URL(string: "https://testflight.apple.com/join/tHKQsbCk") { openURL(url) }
+                    }
+                }
                 // 提示，不是故障：连接已经建立，旧连接器照常可用，只是能力少一些。
                 // 所以用中性的底色、不阻断、可以关掉，关掉后按 profile 记住。
                 if store.showsOutdatedConnectorNotice {
@@ -1003,6 +1008,47 @@ private struct OutdatedConnectorBanner: View {
         .padding(.horizontal, DSHTheme.Spacing.loose)
         .padding(.vertical, DSHTheme.Spacing.tight)
         .background(DSHTheme.labelSecondary.opacity(0.10))
+    }
+}
+
+/// The connector asks this app build to update before using newer capabilities.
+///
+/// This is only a prompt: the link stays usable and the user can update through
+/// TestFlight from the phone without touching the computer.
+private struct ClientUpdateBanner: View {
+    let required: String
+    let onInstall: () -> Void
+
+    private var current: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+    }
+
+    public var body: some View {
+        Button(action: onInstall) {
+            HStack(spacing: DSHTheme.Spacing.tight) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 13, weight: .medium))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("手机 App 需要更新")
+                        .font(DSHTheme.Typography.caption)
+                        .foregroundStyle(DSHTheme.labelPrimary)
+                    Text("当前 \(current)，需要 \(required) 或更高；点按打开 TestFlight")
+                        .font(DSHTheme.Typography.micro)
+                        .foregroundStyle(DSHTheme.labelSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(DSHTheme.labelSecondary)
+            }
+            .padding(.horizontal, DSHTheme.Spacing.loose)
+            .padding(.vertical, DSHTheme.Spacing.tight)
+            .background(DSHTheme.labelSecondary.opacity(0.10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("client.update.banner")
+        .accessibilityLabel("手机 App 需要更新")
     }
 }
 

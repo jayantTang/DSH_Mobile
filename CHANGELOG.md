@@ -4,15 +4,18 @@
 [语义化版本](https://semver.org/lang/zh-CN/)。三处部署（App / 连接器 / 中转）的组合见
 [`docs/VERSIONING.md`](docs/VERSIONING.md)。
 
+## 连接器 0.9.0 — 2026-12-14（并入发图、桌面看图、面板内更新与移动端最低构建号）
+
+- `dsh-plugin-send-image` 已并入连接器：`send_image` 工具、桌面截图入口、剪贴板与文件发图随连接器安装；旧发图插件停止发布，面板检测到旧包时会提示移除。
+- DSH 桌面端与 Web 端为 `send_image` 注册工具卡，直接显示图片；此前只有 iOS 能看到图片，桌面端只显示文件名与尺寸。
+- 面板检查 registry 安装的连接器是否有新版本，点击后调用宿主官方更新能力并自动重载，不需要重启 DSH；本地链接与 Git 安装会说明原因。更新结果经本地状态持久化，新版本加载后核对当前版本并显示成功或失败。
+- `_link/hello` 与 `/mobile-link/status` 增加 `minClientBuild`；App 低于该构建号时显示 TestFlight 更新提示，旧 App 忽略该字段。
+
 ## 连接器 0.8.3 — 2026-12-14（DSH 宿主升级适配：新旧两代宿主）
 
 - 取本机带凭据地址改为按宿主接口能力分两代：旧宿主继续用 `connection.authenticatedUrl`；DSH 0.2.3-alpha.1 起从 `webserver/entry-url` 收集。DSH 0.3.0-rc.2 上连接器重新取得本机地址并转发会话，手机恢复连接；此前连接器停在 `no DSH launch token found`。
 - 配对码、登记、设备列表与撤销路由在旧宿主沿用 `connection.requestRejection`；新宿主显式声明 `auth: 'required'`，由宿主 `webServer` 准入，不再因旧围栏被移除而一律 403。
 - 新宿主下连接器源码热更后在同一进程重新查询入口地址，不需要重启宿主。
-
-## send-image 0.2.3 — 2026-12-14（DSH 0.3.0 宿主截图路由鉴权）
-
-- 截图路由在旧宿主沿用 `connection.requestRejection`；新宿主显式声明 `auth: 'required'` 由 `webServer` 准入。DSH 0.3.0 宿主上截图不再因旧围栏被移除而返回 403。
 
 ## 连接器 0.8.2 — 2026-11-17（旧连接器兼容：能力位与保留方法兜底）
 

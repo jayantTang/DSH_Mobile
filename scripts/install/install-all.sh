@@ -26,7 +26,7 @@ const { existsSync } = require('node:fs')
 const { homedir } = require('node:os')
 const { join } = require('node:path')
 const home = process.env.DSH_HOME || join(homedir(), '.dsh')
-const wanted = ['dsh-plugin-mobile-link', 'dsh-plugin-send-image', 'dsh-plugin-doubao-image']
+const wanted = ['dsh-plugin-mobile-link', 'dsh-plugin-doubao-image']
 let failed = false
 for (const profile of ['web', 'desktop']) {
   const manifest = join(home, 'profiles', profile, 'package.json')

@@ -119,6 +119,9 @@ public final class ConnectionStore {
     /// 而 DSH 的版本是另一个命名空间，拿它去比连接器基线会得出错误的结论。
     public private(set) var hostVersion: String? = nil
 
+    /// 连接器要求的最低移动端构建号（`_link/hello` 的 `minClientBuild`），未知为 nil。
+    public private(set) var minClientBuild: String? = nil
+
 
     var carrier: (any DSHCarrier)?
     /// 测试注入的 carrier 工厂；nil 时按真实 transport 构造。
@@ -301,6 +304,14 @@ public final class ConnectionStore {
         return activeProfile?.outdatedNoticeDismissedFor != reported
     }
 
+    /// 当前 App 构建号低于连接器要求的最低构建号时显示升级提示；只提示，不阻断连接。
+    public var showsClientUpdateNotice: Bool {
+        guard let required = minClientBuild,
+              let current = Self.clientBuild,
+              !current.isEmpty else { return false }
+        return BuildStamp.isNewer(required, than: current)
+    }
+
     /// Remembers that the user dismissed the notice, for this profile and this
     /// reported version. A later baseline (or a different computer) shows it again.
     public func dismissOutdatedConnectorNotice() {
@@ -334,6 +345,7 @@ public final class ConnectionStore {
         capabilities = []
         connectorVersion = nil
         hostVersion = nil
+        minClientBuild = nil
         guard let secret = Keychain.get(profile.secretAccount) else {
             state = .failed("此连接的凭据已丢失，请重新配对。")
             return
@@ -541,6 +553,7 @@ public final class ConnectionStore {
         connectorVersion = handshake?.serverVersion
         // 宿主 DSH 的版本：同一次握手带回来，只用于显示（见属性注释）。
         hostVersion = handshake?.hostVersion
+        minClientBuild = handshake?.minClientBuild
         state = .connected(hostHome: profile.hostHome)
         // 连上了：探活失败计数与退避都归零（spec 022 FR-001/FR-004）。
         connectedAt = Date()
@@ -596,6 +609,7 @@ public final class ConnectionStore {
         // What the previous host could do says nothing about the next one.
         capabilities = []
         connectorVersion = nil
+        minClientBuild = nil
         state = .disconnected
     }
 
@@ -804,4 +818,3 @@ public final class ConnectionStore {
     // MARK: - Diagnostics
 
 }
-

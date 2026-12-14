@@ -119,7 +119,7 @@ test('the plugin advertises no required services', () => {
 test('apply registers every route through ctx.inject and starts the agent', () => {
   const { ctx, routes, effects, injected } = fakeContext()
   plugin.apply(ctx, BASE_CONFIG)
-  assert.deepEqual([...routes.keys()].sort(), ['/mobile-link/devices', '/mobile-link/devices/revoke', '/mobile-link/enroll', '/mobile-link/pair-code', '/mobile-link/pair-code/regenerate', '/mobile-link/status'])
+  assert.deepEqual([...routes.keys()].sort(), ['/mobile-link/devices', '/mobile-link/devices/revoke', '/mobile-link/enroll', '/mobile-link/pair-code', '/mobile-link/pair-code/regenerate', '/mobile-link/status', '/send-image/screenshot'])
   // `sessionQuery` is injected **optionally**: history reads fall back to
   // `session/page` when the Host does not have the service (spec 007 FR-002).
   // `jobs` / `sessions` 同理（spec 018）：缺了活动名单回 `link/unsupported`，
@@ -130,6 +130,7 @@ test('apply registers every route through ctx.inject and starts the agent', () =
   assert.deepEqual(injected, [
     ['webServer'], ['webServer', 'connection'], ['sessionQuery'], ['jobs', 'sessions'],
     ['sessions', 'workspaceRegistry'], ['attachments', 'fileUploads'],
+    ['tools', 'attachments'], ['webServer', 'connection'],
   ])
   assert.ok(effects.some(([label]) => label.includes('DLP agent')))
   assert.ok(effects.some(([label]) => label.includes('jobs roster')), '宿主服务卸载时要摘掉任务订阅')
@@ -545,7 +546,7 @@ test('the status snapshot carries the host form the plugin set', () => {
 test('with no connection service the routes stay registered and the privileged ones fail closed', async () => {
   const { ctx, routes } = fakeContext({ fence: 'missing' })
   assert.doesNotThrow(() => plugin.apply(ctx, BASE_CONFIG))
-  assert.equal(routes.size, 6, 'connection 缺失不该让路由消失')
+  assert.equal(routes.size, 7, 'connection 缺失不该让路由消失')
 
   const status = fakeResponse()
   await routes.get('/mobile-link/status').handler(fakeRequest('GET'), status)

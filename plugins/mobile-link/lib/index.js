@@ -34,6 +34,7 @@ import { registerMobileLinkRoutes } from './routes.js'
 import { createHistoryService } from './history.js'
 import { ImageVariants } from './image-variants.js'
 import { hostServiceResolver } from './host-endpoint.js'
+import { registerSendImage } from './send-image/index.js'
 
 /** Cordis function-plugin name (the loader row id is separate). */
 export const name = 'mobile-link'
@@ -301,6 +302,7 @@ export function apply(ctx, rawConfig) {
   wireJobsServices(ctx, agent, logger)
   wireSessionScope(ctx, agent, logger)
   wireImageVariants(ctx, agent, logger)
+  registerSendImage(ctx, logger)
   logger.info?.(`mobile-link: ready (relay ${config.relayUrl})`)
 }
 

@@ -109,7 +109,6 @@ jobs:
       matrix:
         package:
           - plugins/mobile-link
-          - plugins/send-image
           - plugins/doubao-image
     steps:
       - uses: actions/checkout@v4

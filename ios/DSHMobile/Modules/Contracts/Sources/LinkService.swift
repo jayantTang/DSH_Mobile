@@ -16,6 +16,7 @@ public protocol ConnectionStatus: AnyObject {
     var capabilities: Set<String> { get }
     var connectorVersion: String? { get }
     var hostVersion: String? { get }
+    var minClientBuild: String? { get }
     var hostHome: String? { get set }
     var activeBaseURL: URL? { get }
     var scopeId: String? { get }
@@ -27,6 +28,7 @@ public protocol ConnectionStatus: AnyObject {
     var gitHost: (any GitHosting)? { get }
     func supports(_ capability: String) -> Bool
     var showsOutdatedConnectorNotice: Bool { get }
+    var showsClientUpdateNotice: Bool { get }
     func dismissOutdatedConnectorNotice()
     func noteFirstRender() async
     /// 一次取图在**自动尝试用尽后仍失败**：把"哪张图、第几次、哪类错误"落到连接器的
@@ -41,6 +43,8 @@ public extension ConnectionStatus {
     var isConnected: Bool { state.isConnected }
     var isConnecting: Bool { state.isConnecting }
     var showsOutdatedConnectorNotice: Bool { false }
+    var minClientBuild: String? { nil }
+    var showsClientUpdateNotice: Bool { false }
     func dismissOutdatedConnectorNotice() {}
     func noteFirstRender() async {}
     /// 默认空实现：测试替身不必为了这条诊断实现新方法。

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capture, classify, explainCaptureFailure, pruneScreenshots, screenshotDir } from '../lib/capture.js'
+import { capture, classify, explainCaptureFailure, pruneScreenshots, screenshotDir } from '../lib/send-image/capture.js'
 
 test('screencapture results are classified without ever faking a cancel', () => {
   assert.equal(classify({ produced: true }).kind, 'ok')

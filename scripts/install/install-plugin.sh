@@ -79,7 +79,7 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
 const patch = manifest.dsh?.bundle?.patch
 if (typeof patch !== 'string' || patch.length === 0) {
   console.error(`\u001b[1;31m✗\u001b[0m ${name} 的 package.json 没有 dsh.bundle.patch —— 登记进 dsh.profile.bundles 会让每次启动都失败。`)
-  console.error(`  先补上 cordis.patch.yml（参考 plugins/send-image/cordis.patch.yml），再写：`)
+  console.error(`  先补上 cordis.patch.yml（参考 plugins/mobile-link/cordis.patch.yml），再写：`)
   console.error(`  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }`)
   process.exit(1)
 }

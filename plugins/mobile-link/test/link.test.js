@@ -18,7 +18,7 @@ process.env.DSH_HOME = TEST_HOME
 process.on('exit', () => rmSync(TEST_HOME, { recursive: true, force: true }))
 
 import { MobileLinkAgent } from '../lib/link.js'
-import { SERVER_VERSION } from '../lib/hello.js'
+import { MIN_CLIENT_BUILD, SERVER_VERSION } from '../lib/hello.js'
 import { createHistoryService } from '../lib/history.js'
 import { SESSION_DIGEST_METHOD } from '../lib/session-digest.js'
 
@@ -656,6 +656,8 @@ test('_link/hello reports what this connector can do, without asking the Host', 
   const reply = socket.frames('res').find((frame) => frame.id === 'h1')
   assert.ok(reply?.ok, `hello failed: ${JSON.stringify(reply)}`)
   assert.ok(reply.value.serverVersion, 'no server version reported')
+  assert.equal(reply.value.minClientBuild, MIN_CLIENT_BUILD,
+    'hello 必须声明最低移动端构建号，旧 App 会忽略该字段')
   assert.ok(Array.isArray(reply.value.capabilities), 'no capability list reported')
   // The one the app gates its file entry on.
   assert.ok(reply.value.capabilities.includes('file-transfer'))

@@ -10,7 +10,6 @@ cd ios/DSHMobile/DSHKit && swift test        # 协议层单测。
 cd plugins/mobile-link && npm test           # 连接器单包全量（仅发布门禁）
                                              # 日常靶向/一次性脚本必须隔离身份：
 tmp="$(mktemp -d)"; DSH_HOME="$tmp" node --test plugins/mobile-link/test/link.test.js; rm -rf "$tmp"
-cd plugins/send-image && npm test            # 图片插件单测
 cd plugins/doubao-image && npm test          # 图片插件单测
 cd relay-go && make test                     # 中转（Go）；黑盒套件 make test-blackbox
 cd mail && ../.venv/bin/python -m pytest -q   # 信件服务

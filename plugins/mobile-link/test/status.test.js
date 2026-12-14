@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { DSH_HINTS, statusSnapshot } from '../lib/status.js'
-import { SERVER_VERSION } from '../lib/hello.js'
+import { MIN_CLIENT_BUILD, SERVER_VERSION } from '../lib/hello.js'
 
 /** 最小假 agent：只有 statusSnapshot 真正读到的字段。 */
 function fakeAgent(overrides = {}) {
@@ -43,6 +43,7 @@ test('every field the contract promises is present', () => {
   assert.ok(Array.isArray(status.capabilities))
   assert.equal(status.enroll.registered, true)
   assert.equal(status.connected, true)
+  assert.equal(status.minClientBuild, MIN_CLIENT_BUILD)
   assert.equal(status.dsh.source, 'host-service')
   assert.equal(status.dsh.port, 19387)
   assert.equal(status.dsh.authenticated, true)

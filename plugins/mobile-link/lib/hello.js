@@ -128,6 +128,12 @@ export const SERVER_CAPABILITIES = [
   'device-subprotocol-auth', 'persistent-pair-code', 'account-state', 'account-state-push',
 ]
 
+/**
+ * 当前连接器要求的最低移动端构建号（TestFlight 阶段营销版本固定 1.0，
+ * 只有 CFBundleVersion 能区分构建）。旧 App 忽略该字段，连接器不据此断开。
+ */
+export const MIN_CLIENT_BUILD = '20261118.135'
+
 export function isHelloMethod(method) {
   return method === HELLO_METHOD
 }
@@ -163,6 +169,7 @@ export function parseClientInfo(args) {
 export function helloPayload({ protocolVersion, agentId, name } = {}) {
   return {
     serverVersion: SERVER_VERSION,
+    minClientBuild: MIN_CLIENT_BUILD,
     // 宿主 DSH 的版本：手机据此显示「DSH 版本」，中转据此记录这台电脑跑的是哪个宿主。
     // 老客户端不认识这个键，忽略即可；取不到时是 null（如实表示"不知道"）。
     hostVersion: hostVersion(),

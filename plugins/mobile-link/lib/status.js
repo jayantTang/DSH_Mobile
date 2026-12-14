@@ -7,7 +7,7 @@
  */
 
 import { isPlaceholderRelayUrl } from './dlp.js'
-import { SERVER_CAPABILITIES, SERVER_VERSION, hostVersion } from './hello.js'
+import { MIN_CLIENT_BUILD, SERVER_CAPABILITIES, SERVER_VERSION, hostVersion } from './hello.js'
 import { T, setLanguage } from './i18n.js'
 
 if (process.env.DSH_LANG) setLanguage(process.env.DSH_LANG)
@@ -117,6 +117,7 @@ export function statusSnapshot(agent) {
     // Same facts as `_link/hello`, which is the channel the app actually uses:
     // this route only exists on the direct path.
     serverVersion: SERVER_VERSION,
+    minClientBuild: MIN_CLIENT_BUILD,
     // 宿主 DSH 的版本（`null` = 这个宿主没把版本放进环境）。与 `serverVersion`
     // 是两个命名空间：前者是连接器，后者是跑它的 DSH。
     hostVersion: hostVersion(),

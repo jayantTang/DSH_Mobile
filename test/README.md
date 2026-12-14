@@ -74,8 +74,8 @@ test/.venv/bin/python ios/DSHMobile/UITestHarness/test_report.py    # 每条规�
 | Modules `swift test` | 手机 iOS | `ios/DSHMobile/Modules/Features/*/Tests` | 领域逻辑：会话、聊天、连接、文件、反馈、设置 |
 | `check:ios-modules` 的 iOS 半边 | 手机 iOS | `ios/DSHMobile/Modules/Features/*/Tests` | 同上，在 iOS 运行时下执行 |
 | `test:app-unit` | 手机 iOS | `ios/DSHMobile/DSHMobileTests` | 测试宿主检测、钥匙串往返、平台相邻代码可测性 |
-| `plugins/mobile-link` `npm test` | 连接器 | `plugins/mobile-link/test` | 端点发现、配对、文件传输、journal、安装路径解析 |
-| `plugins/send-image`、`plugins/doubao-image` `npm test` | 图片插件（手机 iOS 与 DSH 本体之间的图片投递） | `plugins/send-image/test`、`plugins/doubao-image/test` | 图片生成、编码与投递 |
+| `plugins/mobile-link` `npm test` | 连接器（含 `send_image` 与截图入口） | `plugins/mobile-link/test` | 端点发现、配对、文件传输、journal、安装路径解析、发图与截图 |
+| `plugins/doubao-image` `npm test` | 图片插件（手机 iOS 与 DSH 本体之间的图片投递） | `plugins/doubao-image/test` | 图片生成、编码与投递 |
 | `relay-go` `go test ./...` | 中转服务 | `relay-go/internal/**` | 中转协议、账户与配额、文件通道、推送、管理 CLI |
 | `relay-go` 黑盒契约（`make test-blackbox`） | 中转服务 | `relay-go/tests/blackbox` | HTTP/WS 契约、配对、反馈、限流、配额、可靠性 |
 | `mail` `pytest` | 邮件服务（信件线程、通知投递） | `mail/tests`、`mail/api.py`、`mail/store.py` | 信件读写、未读、团队收件箱、通知投递、部署物 |

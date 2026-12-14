@@ -15,8 +15,7 @@
 ├── ios/DSHMobile/DSHKit/               DSH 客户端协议层（Swift）
 ├── ios/DSHMobile/                 原生 iOS App（SwiftUI）
 ├── plugins/
-│   ├── mobile-link/               电脑端连接器（DLP v1 实现）
-│   └── send-image/                send_image 工具插件
+│   └── mobile-link/               电脑端连接器（DLP v1 实现，含 send_image 工具与截图入口）
 ├── skills/send-image/             skill 源码
 ├── relay-go/                      公网中转服务（Go）
 ├── scripts/                       安装 / 部署 / 测试脚本
@@ -60,8 +59,8 @@
 **DLP 协议版本**：`/healthz` 返回 `{"ok":true,"version":1}`，连接器在握手中声明
 `protocolVersion`。
 
-**版本号口径**（owner 2026-10-17 定，2026-10-27 按实际发布校正）：**有 npm 注册版本的三件**
-（连接器、send-image、doubao-image）继续语义化 `0.x.y`，每次发布递增——包不可变，版本号就是
+**版本号口径**（owner 2026-10-17 定，2026-10-27 按实际发布校正）：**有 npm 注册版本的两件**
+（连接器、doubao-image）继续语义化 `0.x.y`，每次发布递增——包不可变，版本号就是
 发布标识；**公网中转**用语义化 `go-X.Y.Z`（随 `relay-vX.Y.Z` tag 递增）；**iOS App** 用
 `CFBundleShortVersionString`（当前 `1.0`；**TestFlight 阶段固定 1.0，不升 1.0.x，只用构建号区分**），构建号另用时间戳 `CFBundleVersion`；**信件服务与
 Web 客户端**没有注册表，用构建号 `yyyyMMdd.HHmm`（北京时间），一眼能看出发布先后；
@@ -136,7 +135,8 @@ Web 客户端**没有注册表，用构建号 `yyyyMMdd.HHmm`（北京时间）�
 3. 仿真器里按 `test/rules/RULES.md` 跑对应用例、看截图并出报告
 4. 按需部署：
    - 只改了 App      → ./scripts/release/deploy-ota.sh（开发版）/ deploy-testflight.sh（对外）
-   - 改了连接器/插件 → 保存即热更（`plugins/*/lib/*.js`）；替换同名包（升级）或卸载重装才需要重启
+   - 改了连接器/插件 → 保存即热更（`plugins/*/lib/*.js`）；通过 DSH 官方插件管理更新 registry 安装的包无需重启；
+     首次开启热更、改配置/skill 或绕过管理器直接覆盖包目录仍可能需要重启
    - 要把插件发给别人 → 升各自 package.json 的版本，scripts/release/publish-plugins.sh --publish
                         （发之前先 --staged 看 npm 的暂存队列，同名旧暂存会挡住发布）
    - 改了中转        → 升 `relay-go` 版本号、重建二进制、重启 `dsh-relay-go`，并打 `relay-vX.Y.Z` tag
@@ -145,9 +145,9 @@ Web 客户端**没有注册表，用构建号 `yyyyMMdd.HHmm`（北京时间）�
 7. git commit
 ```
 
-**必须遵守**：`plugins/*/lib/*.js` 保存即热更，不需要重启 DSH；只有**替换同名包（升级）**、
-**卸载后重装**或**改 skill** 才需要重启。插件改动尽量落在热更范围内，方案里要写清不重启的
-生效路径与验证方法。
+**必须遵守**：`plugins/*/lib/*.js` 保存即热更，不需要重启 DSH；通过宿主官方更新能力替换 npm 安装的包
+也不需要重启。首次开启热更、改配置或改 skill、绕过管理器直接覆盖 profile 目录仍可能需要重启。
+插件改动尽量落在热更范围内，方案里要写清不重启的生效路径与验证方法。
 
 ## 五、版本号约定
 

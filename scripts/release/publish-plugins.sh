@@ -38,7 +38,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PACKAGES=(mobile-link send-image doubao-image)
+PACKAGES=(mobile-link doubao-image)
 #: 发布目标。本机 registry 指向 npmmirror（只读镜像），而 `npm login` 的 token 是按 registry
 #: 存的，所以每条命令都要显式带上官方源，否则会命中镜像并报「未登录」。
 NPM_REGISTRY="https://registry.npmjs.org"
@@ -253,7 +253,7 @@ for name in "${PACKAGES[@]}"; do
   fi
   printf '  打包检查通过（%s）\n' "$name"
 done
-printf '  提醒：真发布需要交互式认证——npm 已收紧 bypass-2FA token；失败时先 npm login --auth-type=web\n'
+  printf '  提醒：真发布需要交互式认证——npm 已收紧 bypass-2FA token；失败时先 npm login --auth-type=web\n'
 
 say "发布"
 # 累积式：脚本头是 `set -euo pipefail`，一个包发失败会让整脚本当场退出，
@@ -280,6 +280,14 @@ if [ "${#failed[@]}" -gt 0 ]; then
   exit 1
 fi
 printf '已发布：全部（%s）\n' "$(IFS=,; echo "${published[*]}")"
+
+say "标记已并入的旧发图插件"
+if npm deprecate --registry="$NPM_REGISTRY" "dsh-plugin-send-image@*" \
+  "已并入 dsh-plugin-mobile-link；请卸载本包并安装连接器插件。"; then
+  printf '  已标记 dsh-plugin-send-image 为弃用\n'
+else
+  printf '  警告：未能标记 dsh-plugin-send-image 弃用（不影响本次已完成的发布）\n'
+fi
 
 say "完成"
 # 只核对**已发布**的包：对没发出去的包 `npm view` 会给出旧版本，那会被误报成成功。

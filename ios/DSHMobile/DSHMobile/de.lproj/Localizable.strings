@@ -883,3 +883,5 @@
 "问题与回答" = "Fragen und Antworten";
 
 "删除" = "Löschen";
+"手机 App 需要更新" = "Die Smartphone-App muss aktualisiert werden";
+"当前 %@，需要 %@ 或更高；点按打开 TestFlight" = "Aktuell %1$@; %2$@ oder neuer erforderlich. Tippen, um TestFlight zu öffnen.";

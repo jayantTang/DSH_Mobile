@@ -33,7 +33,6 @@ The Chinese section below has the same rules in more detail.
 ```bash
 cd ios/DSHMobile/DSHKit && swift test        # 协议层
 cd plugins/mobile-link  && npm test          # 连接器
-cd plugins/send-image   && npm test
 cd plugins/doubao-image && npm test
 cd relay-go && make test                     # 中转
 cd mail && ../.venv/bin/python -m pytest -q   # 信件服务

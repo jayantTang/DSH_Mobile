@@ -13,7 +13,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { REPO_ROOT } from './matrix.mjs'
 
-export const PLUGIN_NAMES = ['dsh-plugin-mobile-link', 'dsh-plugin-send-image', 'dsh-plugin-doubao-image']
+export const PLUGIN_NAMES = ['dsh-plugin-mobile-link', 'dsh-plugin-doubao-image']
 export const ENDPOINT_WAIT_MS = 90_000
 const POLL_MS = 500
 

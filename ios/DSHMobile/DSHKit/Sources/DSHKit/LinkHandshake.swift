@@ -13,19 +13,22 @@ public struct LinkHandshake: Decodable, Sendable {
     /// 与 `serverVersion` 是两个命名空间：连接器是 0.x 的插件版本，宿主是 DSH 的版本，
     /// 两者独立升级。"该不该让用户先升级 DSH"只能看这一项；取不到时为 nil（如实未知）。
     public let hostVersion: String?
+    /// 连接器要求的最低移动端构建号；旧连接器没有该字段时为 nil。
+    public let minClientBuild: String?
     public let capabilities: [String]
     public let protocolVersion: Int?
     public let agentId: String?
     public let name: String?
 
     private enum CodingKeys: String, CodingKey {
-        case serverVersion, hostVersion, capabilities, protocolVersion, agentId, name
+        case serverVersion, hostVersion, minClientBuild, capabilities, protocolVersion, agentId, name
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         serverVersion = try? container.decodeIfPresent(String.self, forKey: .serverVersion)
         hostVersion = try? container.decodeIfPresent(String.self, forKey: .hostVersion)
+        minClientBuild = try? container.decodeIfPresent(String.self, forKey: .minClientBuild)
         // A connector that reports nothing is treated as having nothing, which
         // is what makes the entry points hide rather than fail.
         capabilities = (try? container.decodeIfPresent([String].self, forKey: .capabilities)) ?? []
@@ -35,10 +38,11 @@ public struct LinkHandshake: Decodable, Sendable {
     }
 
     public init(capabilities: [String], serverVersion: String? = nil, protocolVersion: Int? = nil,
-                hostVersion: String? = nil) {
+                hostVersion: String? = nil, minClientBuild: String? = nil) {
         self.capabilities = capabilities
         self.serverVersion = serverVersion
         self.hostVersion = hostVersion
+        self.minClientBuild = minClientBuild
         self.protocolVersion = protocolVersion
         self.agentId = nil
         self.name = nil
@@ -46,6 +50,12 @@ public struct LinkHandshake: Decodable, Sendable {
 
     public func supports(_ capability: String) -> Bool {
         capabilities.contains(capability)
+    }
+
+    /// 当前构建号是否低于连接器要求的最低构建号；任一方读不出时返回 false，不误报。
+    public func requiresClientUpdate(currentBuild: String?) -> Bool {
+        guard let required = minClientBuild, let current = currentBuild, !current.isEmpty else { return false }
+        return BuildStamp.isNewer(required, than: current)
     }
 
     /// Names used on the wire.

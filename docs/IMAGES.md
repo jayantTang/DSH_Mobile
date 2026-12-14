@@ -103,9 +103,9 @@ Host 归一化 ──── 转码（png/jpeg → webp，当更省字节时）
 
 ## 发送方（两种形态）
 
-### 插件：`send_image` 工具
+### 连接器内的发图能力：`send_image` 工具
 
-`plugins/send-image/` —— 注册一个**原生工具**，agent 随时可调用：
+`plugins/mobile-link/` 的 `lib/send-image/` —— 注册一个**原生工具**，agent 随时可调用：
 
 ```jsonc
 // 参数
@@ -116,12 +116,13 @@ Host 归一化 ──── 转码（png/jpeg → webp，当更省字节时）
 skill 需要先被发现和加载。对于一个「用户就是要看到这张图」的能力，
 稳定在场比可发现性更重要。
 
-工具内部复用同一个脚本（`skills/send-image/send-image.mjs`），
-会话 id 取自 `exec.agent.sessionId`。
+桌面端与 Web 端通过连接器客户端包里的 `send_image` toolview 显示图片结果；
+iOS 客户端继续按工具结果的图片块显示。工具内部复用同一个脚本
+（`skills/send-image/send-image.mjs`）。
 
 ### 用户自己截：窗口内 `⌥⌘S`
 
-同一个插件（`dsh-plugin-send-image`，不额外安装）还提供**用户侧**入口：在 DSH 窗口里按 `⌥⌘S`
+同一个连接器插件（`dsh-plugin-mobile-link`）还提供**用户侧**入口：在 DSH 窗口里按 `⌥⌘S`
 或点输入区左侧的截图按钮，屏幕进入拖拽选区；选完的矩形**只作为待发送附件**出现在当前会话的
 输入区，发送与否由用户决定。
 
@@ -136,7 +137,6 @@ skill 需要先被发现和加载。对于一个「用户就是要看到这张�
 
 ```bash
 ./scripts/install/install-plugin.sh              # 注册 plugins/ 下的全部插件
-./scripts/install/install-plugin.sh plugins/send-image   # 或只装一个
 # 重启 DSH 后生效
 ```
 
@@ -148,7 +148,7 @@ skill 需要先被发现和加载。对于一个「用户就是要看到这张�
 **测试**：
 
 ```bash
-cd plugins/send-image && npm test   # 47 个用例（2026-10-12 实测）
+cd plugins/mobile-link && npm test
 ```
 
 ### Skill 形态（保留）

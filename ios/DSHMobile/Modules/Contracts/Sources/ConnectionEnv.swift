@@ -25,6 +25,7 @@ public final class ConnectionEnv: ConnectionStatus, ConnectionLink, FileTransfer
     public var capabilities: Set<String> { service.capabilities }
     public var connectorVersion: String? { service.connectorVersion }
     public var hostVersion: String? { service.hostVersion }
+    public var minClientBuild: String? { service.minClientBuild }
     public var hostHome: String? {
         get { service.hostHome }
         set { service.hostHome = newValue }
@@ -40,6 +41,7 @@ public final class ConnectionEnv: ConnectionStatus, ConnectionLink, FileTransfer
     public var link: LinkGateway { service.link }
     public var supportsFileTransfer: Bool { service.supports(LinkHandshake.Capability.backgroundTransfer) }
     public var showsOutdatedConnectorNotice: Bool { service.showsOutdatedConnectorNotice }
+    public var showsClientUpdateNotice: Bool { service.showsClientUpdateNotice }
 
     public func dismissOutdatedConnectorNotice() { service.dismissOutdatedConnectorNotice() }
     public func noteFirstRender() async { await service.noteFirstRender() }

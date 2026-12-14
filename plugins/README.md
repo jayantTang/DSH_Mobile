@@ -8,6 +8,9 @@ A DSH host plugin that dials the DLP relay over WSS and serves the iOS client's
 session and event traffic from the local DSH instance. One relay socket, one DSH
 multiplexing socket, any number of phones.
 
+同一包还提供 `send_image` 工具、桌面截图入口与桌面/Web 的图片卡片显示；
+原 `dsh-plugin-send-image` 已并入本包并停止单独发布。
+
 ```
 plugins/mobile-link/
 ├── package.json          # type: module, dsh.bundle.patch, exports

@@ -3,7 +3,7 @@
  * （`@deepseek-ai/dsh-client-ui-primitives`）拼装：遮罩、顶层 Esc、焦点归位归官方 `Modal`，
  * 视觉跟官方 token 走，这里的 CSS 只管版式。小窗自己持有那张配对码（每次打开新签一张）。
  *
- * 形状抄 `plugins/send-image/lib/client.js`（契约见 specs/002-.../contracts/client-plugin.md）：
+ * 形状遵循插件客户端契约（specs/002-.../contracts/client-plugin.md）：
  * CJS 命名空间、只 require 平台 seed 字、顶层除 load 外无副作用、整份脚本套 IIFE。
  * 热更：改本文件不需要重启 DSH，也不用刷新页面（`dsh-client-hmr`，实测约 3 秒生效）。
  */
@@ -20,6 +20,9 @@ const SLOT_OVERLAY = 'shell.overlay'
 const ENTRY_ID = 'mobile-link-entry'
 const PANEL_ID = 'mobile-link-panel'
 const STYLE_ID = 'dsh-mobile-link-style'
+const PACKAGE_NAME = 'dsh-plugin-mobile-link'
+const LEGACY_SEND_IMAGE = 'dsh-plugin-send-image'
+const UPDATE_STORAGE_KEY = 'dsh-mobile-link.update.v1'
 /**
  * UI language: Chinese is the source language; English and Spanish come from the tables
  * below, picked from `navigator.language`, and an untranslated sentence falls back to the
@@ -28,6 +31,32 @@ const STYLE_ID = 'dsh-mobile-link-style'
  */
 const MESSAGES = {
   en: {
+    '手机 App 需更新到 ${version}': 'Phone app must update to ${version}',
+    '检查': 'Check',
+    '移除旧版本': 'Remove old version',
+    '安装新版本': 'Install new version',
+    '恢复旧版本': 'Restore old version',
+    '当前为 Git 安装，请在插件页更新。': 'This is a Git install; update it from the Plugins page.',
+    '当前为本地链接安装，不能通过面板更新。': 'This is a local link install and cannot be updated from the panel.',
+    '当前为本地文件安装，不能通过面板更新。': 'This is a local file install and cannot be updated from the panel.',
+    '当前安装方式不支持面板内更新。': 'This installation cannot be updated from the panel.',
+    '无法检查更新：${message}': 'Could not check for updates: ${message}',
+    '找不到连接器插件记录。': 'Connector plugin record not found.',
+    '更新失败：${message}': 'Update failed: ${message}',
+    '更新已完成：${version}': 'Updated to ${version}',
+    '需要重启 DSH 才能生效。': 'Restart DSH for this change to take effect.',
+    '更新未完成，当前仍为 ${version}。': 'Update did not complete; still on ${version}.',
+    '无法确认更新结果，请再次检查。': 'Could not confirm the update result; check again.',
+    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Old image plugin detected; remove dsh-plugin-send-image from the Plugins page first.',
+    '版本更新': 'Version update',
+    '当前版本：${version}': 'Current version: ${version}',
+    '正在检查更新…': 'Checking for updates…',
+    '发现新版本 ${version}': 'New version available: ${version}',
+    '更新到 ${version}': 'Update to ${version}',
+    '已是最新版本': 'You are on the latest version',
+    '正在更新…': 'Updating…',
+    '更新中：${step}': 'Updating: ${step}',
+    '检查更新': 'Check for updates',
     '（已配对 ${paired}/${max}）': '(paired ${paired}/${max})',
     '移动端连接': 'Mobile link',
     '移动端连接：二维码、已配对的手机与连接状态': 'Mobile link: QR code, paired phones and link status',
@@ -121,6 +150,32 @@ const MESSAGES = {
     '有效期至 ${hasta}（剩余 ${resto}）': 'Valid until ${hasta} (${resto} left)',
   },
   es: {
+    '手机 App 需更新到 ${version}': 'La app del teléfono debe actualizarse a ${version}',
+    '检查': 'Comprobar',
+    '移除旧版本': 'Quitar versión anterior',
+    '安装新版本': 'Instalar versión nueva',
+    '恢复旧版本': 'Restaurar versión anterior',
+    '当前为 Git 安装，请在插件页更新。': 'Esta instalación es de Git; actualízala desde la página de plugins.',
+    '当前为本地链接安装，不能通过面板更新。': 'Esta instalación es un enlace local y no se puede actualizar desde el panel.',
+    '当前为本地文件安装，不能通过面板更新。': 'Esta instalación es un archivo local y no se puede actualizar desde el panel.',
+    '当前安装方式不支持面板内更新。': 'Esta instalación no se puede actualizar desde el panel.',
+    '无法检查更新：${message}': 'No se pudieron comprobar las actualizaciones: ${message}',
+    '找不到连接器插件记录。': 'No se encontró el registro del complemento de conexión.',
+    '更新失败：${message}': 'Error de actualización: ${message}',
+    '更新已完成：${version}': 'Actualizado a ${version}',
+    '需要重启 DSH 才能生效。': 'Reinicia DSH para aplicar este cambio.',
+    '更新未完成，当前仍为 ${version}。': 'La actualización no se completó; sigues en ${version}.',
+    '无法确认更新结果，请再次检查。': 'No se pudo confirmar el resultado; vuelve a comprobar.',
+    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Se detectó el complemento antiguo de imágenes; quita dsh-plugin-send-image desde la página de plugins.',
+    '版本更新': 'Actualización de versión',
+    '当前版本：${version}': 'Versión actual: ${version}',
+    '正在检查更新…': 'Comprobando actualizaciones…',
+    '发现新版本 ${version}': 'Nueva versión disponible: ${version}',
+    '更新到 ${version}': 'Actualizar a ${version}',
+    '已是最新版本': 'Ya tienes la última versión',
+    '正在更新…': 'Actualizando…',
+    '更新中：${step}': 'Actualizando: ${step}',
+    '检查更新': 'Comprobar actualizaciones',
     '（已配对 ${paired}/${max}）': '(emparejados ${paired}/${max})',
     '移动端连接': 'Conexión móvil',
     '移动端连接：二维码、已配对的手机与连接状态': 'Conexión móvil: código QR, teléfonos emparejados y estado',
@@ -214,6 +269,32 @@ const MESSAGES = {
     '有效期至 ${hasta}（剩余 ${resto}）': 'Válido hasta ${hasta} (quedan ${resto})',
   },
   ja: {
+    '手机 App 需更新到 ${version}': 'スマートフォンのアプリを ${version} 以上に更新してください',
+    '检查': '確認',
+    '移除旧版本': '旧バージョンを削除',
+    '安装新版本': '新バージョンをインストール',
+    '恢复旧版本': '旧バージョンを復元',
+    '当前为 Git 安装，请在插件页更新。': 'Git インストールです。プラグインページから更新してください。',
+    '当前为本地链接安装，不能通过面板更新。': 'ローカルリンクのインストールです。パネルからは更新できません。',
+    '当前为本地文件安装，不能通过面板更新。': 'ローカルファイルのインストールです。パネルからは更新できません。',
+    '当前安装方式不支持面板内更新。': 'このインストール方法はパネルからの更新に対応していません。',
+    '无法检查更新：${message}': '更新を確認できません：${message}',
+    '找不到连接器插件记录。': 'コネクタープラグインの記録が見つかりません。',
+    '更新失败：${message}': '更新に失敗しました：${message}',
+    '更新已完成：${version}': '${version} に更新しました',
+    '需要重启 DSH 才能生效。': '反映するには DSH を再起動してください。',
+    '更新未完成，当前仍为 ${version}。': '更新は完了しませんでした。現在は ${version} のままです。',
+    '无法确认更新结果，请再次检查。': '更新結果を確認できません。再度確認してください。',
+    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': '古い画像プラグインを検出しました。プラグインページから dsh-plugin-send-image を削除してください。',
+    '版本更新': 'バージョン更新',
+    '当前版本：${version}': '現在のバージョン：${version}',
+    '正在检查更新…': '更新を確認しています…',
+    '发现新版本 ${version}': '新しいバージョンがあります：${version}',
+    '更新到 ${version}': '${version} に更新',
+    '已是最新版本': 'すでに最新版本です',
+    '正在更新…': '更新しています…',
+    '更新中：${step}': '更新中：${step}',
+    '检查更新': '更新を確認',
     '（已配对 ${paired}/${max}）': '（ペアリング済み ${paired}/${max}）',
     '移动端连接': 'モバイルリンク',
     '移动端连接：二维码、已配对的手机与连接状态': 'モバイルリンク：QRコード、ペアリング済みスマートフォン、リンク状態',
@@ -307,6 +388,32 @@ const MESSAGES = {
     '有效期至 ${hasta}（剩余 ${resto}）': '${hasta} まで有効（残り ${resto}）',
   },
   'zh-Hant': {
+    '手机 App 需更新到 ${version}': '手機 App 需更新至 ${version}',
+    '检查': '檢查',
+    '移除旧版本': '移除舊版本',
+    '安装新版本': '安裝新版本',
+    '恢复旧版本': '還原舊版本',
+    '当前为 Git 安装，请在插件页更新。': '目前為 Git 安裝，請在插件頁更新。',
+    '当前为本地链接安装，不能通过面板更新。': '目前為本機連結安裝，無法從面板更新。',
+    '当前为本地文件安装，不能通过面板更新。': '目前為本機檔案安裝，無法從面板更新。',
+    '当前安装方式不支持面板内更新。': '目前安裝方式不支援面板內更新。',
+    '无法检查更新：${message}': '無法檢查更新：${message}',
+    '找不到连接器插件记录。': '找不到連接器外掛記錄。',
+    '更新失败：${message}': '更新失敗：${message}',
+    '更新已完成：${version}': '已更新至 ${version}',
+    '需要重启 DSH 才能生效。': '需要重新啟動 DSH 才能生效。',
+    '更新未完成，当前仍为 ${version}。': '更新未完成，目前仍為 ${version}。',
+    '无法确认更新结果，请再次检查。': '無法確認更新結果，請再次檢查。',
+    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': '偵測到舊版發圖外掛，請先在插件頁移除 dsh-plugin-send-image。',
+    '版本更新': '版本更新',
+    '当前版本：${version}': '目前版本：${version}',
+    '正在检查更新…': '正在檢查更新…',
+    '发现新版本 ${version}': '發現新版本 ${version}',
+    '更新到 ${version}': '更新至 ${version}',
+    '已是最新版本': '已是最新版本',
+    '正在更新…': '正在更新…',
+    '更新中：${step}': '更新中：${step}',
+    '检查更新': '檢查更新',
     '（已配对 ${paired}/${max}）': '（已配對 ${paired}/${max}）',
     '移动端连接': '手機連結',
     '移动端连接：二维码、已配对的手机与连接状态': '手機連結：QR 碼、已配對手機和連結狀態',
@@ -400,6 +507,32 @@ const MESSAGES = {
     '有效期至 ${hasta}（剩余 ${resto}）': '有效至 ${hasta}（剩餘 ${resto}）',
   },
   ko: {
+    '手机 App 需更新到 ${version}': '휴대폰 앱을 ${version} 이상으로 업데이트해야 합니다',
+    '检查': '확인',
+    '移除旧版本': '이전 버전 제거',
+    '安装新版本': '새 버전 설치',
+    '恢复旧版本': '이전 버전 복원',
+    '当前为 Git 安装，请在插件页更新。': 'Git 설치입니다. 플러그인 페이지에서 업데이트하세요.',
+    '当前为本地链接安装，不能通过面板更新。': '로컬 링크 설치입니다. 패널에서 업데이트할 수 없습니다.',
+    '当前为本地文件安装，不能通过面板更新。': '로컬 파일 설치입니다. 패널에서 업데이트할 수 없습니다.',
+    '当前安装方式不支持面板内更新。': '이 설치 방식은 패널 업데이트를 지원하지 않습니다.',
+    '无法检查更新：${message}': '업데이트를 확인할 수 없습니다: ${message}',
+    '找不到连接器插件记录。': '커넥터 플러그인 기록을 찾을 수 없습니다.',
+    '更新失败：${message}': '업데이트 실패: ${message}',
+    '更新已完成：${version}': '${version}(으)로 업데이트됨',
+    '需要重启 DSH 才能生效。': '적용하려면 DSH를 재시작해야 합니다.',
+    '更新未完成，当前仍为 ${version}。': '업데이트가 완료되지 않았습니다. 현재 ${version}입니다.',
+    '无法确认更新结果，请再次检查。': '업데이트 결과를 확인할 수 없습니다. 다시 확인하세요.',
+    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': '이전 이미지 플러그인이 감지되었습니다. 플러그인 페이지에서 dsh-plugin-send-image를 제거하세요.',
+    '版本更新': '버전 업데이트',
+    '当前版本：${version}': '현재 버전: ${version}',
+    '正在检查更新…': '업데이트 확인 중…',
+    '发现新版本 ${version}': '새 버전 사용 가능: ${version}',
+    '更新到 ${version}': '${version}(으)로 업데이트',
+    '已是最新版本': '최신 버전입니다',
+    '正在更新…': '업데이트 중…',
+    '更新中：${step}': '업데이트 중: ${step}',
+    '检查更新': '업데이트 확인',
     '（已配对 ${paired}/${max}）': '(페어링됨 ${paired}/${max})',
     '移动端连接': '모바일 링크',
     '移动端连接：二维码、已配对的手机与连接状态': '모바일 링크: QR 코드, 페어링된 휴대폰 및 링크 상태',
@@ -493,6 +626,32 @@ const MESSAGES = {
     '有效期至 ${hasta}（剩余 ${resto}）': '${hasta}까지 유효 (${resto} 남음)',
   },
   'pt-BR': {
+    '手机 App 需更新到 ${version}': 'O app do telefone precisa ser atualizado para ${version}',
+    '检查': 'Verificar',
+    '移除旧版本': 'Remover versão anterior',
+    '安装新版本': 'Instalar nova versão',
+    '恢复旧版本': 'Restaurar versão anterior',
+    '当前为 Git 安装，请在插件页更新。': 'Instalação via Git; atualize na página de plugins.',
+    '当前为本地链接安装，不能通过面板更新。': 'Instalação por link local; não é possível atualizar pelo painel.',
+    '当前为本地文件安装，不能通过面板更新。': 'Instalação por arquivo local; não é possível atualizar pelo painel.',
+    '当前安装方式不支持面板内更新。': 'Esta instalação não pode ser atualizada pelo painel.',
+    '无法检查更新：${message}': 'Não foi possível verificar atualizações: ${message}',
+    '找不到连接器插件记录。': 'Registro do plugin conector não encontrado.',
+    '更新失败：${message}': 'Falha na atualização: ${message}',
+    '更新已完成：${version}': 'Atualizado para ${version}',
+    '需要重启 DSH 才能生效。': 'Reinicie o DSH para aplicar esta alteração.',
+    '更新未完成，当前仍为 ${version}。': 'A atualização não foi concluída; ainda está em ${version}.',
+    '无法确认更新结果，请再次检查。': 'Não foi possível confirmar o resultado; verifique novamente.',
+    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Plugin antigo de imagens detectado; remova dsh-plugin-send-image na página de plugins primeiro.',
+    '版本更新': 'Atualização de versão',
+    '当前版本：${version}': 'Versão atual: ${version}',
+    '正在检查更新…': 'Verificando atualizações…',
+    '发现新版本 ${version}': 'Nova versão disponível: ${version}',
+    '更新到 ${version}': 'Atualizar para ${version}',
+    '已是最新版本': 'Você está na versão mais recente',
+    '正在更新…': 'Atualizando…',
+    '更新中：${step}': 'Atualizando: ${step}',
+    '检查更新': 'Verificar atualizações',
     '（已配对 ${paired}/${max}）': '(pareados ${paired}/${max})',
     '移动端连接': 'Link móvel',
     '移动端连接：二维码、已配对的手机与连接状态': 'Link móvel: código QR, celulares pareados e status do link',
@@ -586,6 +745,32 @@ const MESSAGES = {
     '有效期至 ${hasta}（剩余 ${resto}）': 'Válido até ${hasta} (faltam ${resto})',
   },
   fr: {
+    '手机 App 需更新到 ${version}': 'L’app du téléphone doit être mise à jour vers ${version}',
+    '检查': 'Vérifier',
+    '移除旧版本': 'Supprimer l’ancienne version',
+    '安装新版本': 'Installer la nouvelle version',
+    '恢复旧版本': 'Restaurer l’ancienne version',
+    '当前为 Git 安装，请在插件页更新。': 'Installation Git ; mettez-la à jour depuis la page des plugins.',
+    '当前为本地链接安装，不能通过面板更新。': 'Installation par lien local ; impossible de la mettre à jour depuis le panneau.',
+    '当前为本地文件安装，不能通过面板更新。': 'Installation par fichier local ; impossible de la mettre à jour depuis le panneau.',
+    '当前安装方式不支持面板内更新。': 'Ce mode d’installation ne permet pas la mise à jour depuis le panneau.',
+    '无法检查更新：${message}': 'Impossible de vérifier les mises à jour : ${message}',
+    '找不到连接器插件记录。': 'Enregistrement du plugin connecteur introuvable.',
+    '更新失败：${message}': 'Échec de la mise à jour : ${message}',
+    '更新已完成：${version}': 'Mis à jour vers ${version}',
+    '需要重启 DSH 才能生效。': 'Redémarrez DSH pour appliquer cette modification.',
+    '更新未完成，当前仍为 ${version}。': 'La mise à jour n’a pas abouti ; vous êtes toujours sur ${version}.',
+    '无法确认更新结果，请再次检查。': 'Impossible de confirmer le résultat ; vérifiez à nouveau.',
+    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Ancien plugin d’images détecté ; supprimez d’abord dsh-plugin-send-image depuis la page des plugins.',
+    '版本更新': 'Mise à jour de version',
+    '当前版本：${version}': 'Version actuelle : ${version}',
+    '正在检查更新…': 'Vérification des mises à jour…',
+    '发现新版本 ${version}': 'Nouvelle version disponible : ${version}',
+    '更新到 ${version}': 'Mettre à jour vers ${version}',
+    '已是最新版本': 'Vous êtes sur la dernière version',
+    '正在更新…': 'Mise à jour…',
+    '更新中：${step}': 'Mise à jour : ${step}',
+    '检查更新': 'Vérifier les mises à jour',
     '（已配对 ${paired}/${max}）': '(appairés ${paired}/${max})',
     '移动端连接': 'Lien mobile',
     '移动端连接：二维码、已配对的手机与连接状态': 'Lien mobile : code QR, téléphones appairés et état du lien',
@@ -679,6 +864,32 @@ const MESSAGES = {
     '有效期至 ${hasta}（剩余 ${resto}）': 'Valable jusqu\'à ${hasta} (${resto} restant)',
   },
   de: {
+    '手机 App 需更新到 ${version}': 'Die Smartphone-App muss auf ${version} aktualisiert werden',
+    '检查': 'Prüfen',
+    '移除旧版本': 'Alte Version entfernen',
+    '安装新版本': 'Neue Version installieren',
+    '恢复旧版本': 'Alte Version wiederherstellen',
+    '当前为 Git 安装，请在插件页更新。': 'Git-Installation; bitte auf der Plugins-Seite aktualisieren.',
+    '当前为本地链接安装，不能通过面板更新。': 'Lokale Link-Installation; über das Panel nicht aktualisierbar.',
+    '当前为本地文件安装，不能通过面板更新。': 'Lokale Datei-Installation; über das Panel nicht aktualisierbar.',
+    '当前安装方式不支持面板内更新。': 'Diese Installationsart unterstützt keine Aktualisierung über das Panel.',
+    '无法检查更新：${message}': 'Updates konnten nicht geprüft werden: ${message}',
+    '找不到连接器插件记录。': 'Eintrag des Konnektor-Plugins nicht gefunden.',
+    '更新失败：${message}': 'Update fehlgeschlagen: ${message}',
+    '更新已完成：${version}': 'Auf ${version} aktualisiert',
+    '需要重启 DSH 才能生效。': 'DSH muss neu gestartet werden, damit die Änderung wirksam wird.',
+    '更新未完成，当前仍为 ${version}。': 'Update nicht abgeschlossen; noch auf ${version}.',
+    '无法确认更新结果，请再次检查。': 'Update-Ergebnis konnte nicht bestätigt werden; bitte erneut prüfen.',
+    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Altes Bild-Plugin erkannt; bitte zuerst dsh-plugin-send-image auf der Plugins-Seite entfernen.',
+    '版本更新': 'Versionsaktualisierung',
+    '当前版本：${version}': 'Aktuelle Version: ${version}',
+    '正在检查更新…': 'Updates werden geprüft…',
+    '发现新版本 ${version}': 'Neue Version verfügbar: ${version}',
+    '更新到 ${version}': 'Auf ${version} aktualisieren',
+    '已是最新版本': 'Sie verwenden die neueste Version',
+    '正在更新…': 'Wird aktualisiert…',
+    '更新中：${step}': 'Wird aktualisiert: ${step}',
+    '检查更新': 'Updates prüfen',
     '（已配对 ${paired}/${max}）': '(gekoppelt: ${paired}/${max})',
     '移动端连接': 'Mobile Verbindung',
     '移动端连接：二维码、已配对的手机与连接状态': 'Mobile Verbindung: QR-Code, gekoppelte Telefone und Verbindungsstatus',
@@ -1073,6 +1284,18 @@ function clientLabel(client) {
   if (typeof client === 'string') return client
   return client.label ?? [client.name, client.version].filter(Boolean).join(' ') ?? null
 }
+/** 构建号按段比较；任一段不是数字按 0 处理，读不出就不提示。 */
+function isOlderBuild(current, minimum) {
+  if (typeof current !== 'string' || typeof minimum !== 'string' || !current || !minimum) return false
+  const left = current.split('.').map((part) => Number(part) || 0)
+  const right = minimum.split('.').map((part) => Number(part) || 0)
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const a = left[index] ?? 0
+    const b = right[index] ?? 0
+    if (a !== b) return a < b
+  }
+  return false
+}
 /** 在线/总数分开说：`deviceCount` 把"连着但已离线"的记录也算进去了。 */
 function deviceSummary(devices) {
   const list = Array.isArray(devices) ? devices : []
@@ -1152,6 +1375,8 @@ function createPanel() {
       revoking: false,
       revokeError: null,
       guideOpen: false,
+      legacySendImage: false,
+      update: updateBase(),
       // 界面语言：由宿主 locale 决定，宿主切换时写入这份快照以推动重渲染。
       locale: LOCALE,
     }),
@@ -1163,6 +1388,359 @@ function createPanel() {
     lastStatusAt: 0,
   }
 }
+
+function updateBase() {
+  return {
+    phase: 'idle',
+    currentVersion: null,
+    targetVersion: null,
+    registry: null,
+    requestId: null,
+    step: null,
+    steps: [],
+    message: null,
+  }
+}
+
+/** 面板自己就是被更新的插件：运行状态与结果保存在 localStorage，供新实例读取。 */
+function readStoredUpdate() {
+  try {
+    const raw = globalThis.localStorage?.getItem?.(UPDATE_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredUpdate(value) {
+  try {
+    if (value === null) globalThis.localStorage?.removeItem?.(UPDATE_STORAGE_KEY)
+    else globalThis.localStorage?.setItem?.(UPDATE_STORAGE_KEY, JSON.stringify(value))
+  } catch {
+    /* 浏览器拒绝存储时仍以本次内存状态为准 */
+  }
+}
+
+function updateStepLabel(step) {
+  switch (step) {
+    case 'checking': return T('检查')
+    case 'removing': return T('移除旧版本')
+    case 'installing': return T('安装新版本')
+    case 'restoring': return T('恢复旧版本')
+    default: return ''
+  }
+}
+
+function notUpdatableReason(bundle) {
+  const source = typeof bundle?.source === 'string' ? bundle.source : ''
+  if (bundle?.update === 'git') return T('当前为 Git 安装，请在插件页更新。')
+  if (source.startsWith('link:')) return T('当前为本地链接安装，不能通过面板更新。')
+  if (source.startsWith('file:')) return T('当前为本地文件安装，不能通过面板更新。')
+  return T('当前安装方式不支持面板内更新。')
+}
+
+/** 面板打开且插件管理器可用时，每个实例只自动检查一次；之后由用户点「检查更新」。 */
+function maybeCheckUpdate(panel) {
+  if (!panel.pluginManager) return
+  if (panel.store.get().update?.phase !== 'idle') return
+  void checkForUpdates(panel)
+}
+
+async function checkForUpdates(panel) {
+  const manager = panel.pluginManager
+  if (!manager) return
+  const before = panel.store.get().update
+  if (before?.phase === 'checking' || before?.phase === 'updating') return
+  writeStoredUpdate(null)
+  panel.store.set({
+    legacySendImage: false,
+    update: { ...updateBase(), phase: 'checking', currentVersion: before?.currentVersion ?? null },
+  })
+  try {
+    const bundles = await manager.listBundles({ names: [PACKAGE_NAME, LEGACY_SEND_IMAGE] })
+    if (!bundles?.ok) throw new Error(bundles?.error?.message ?? T('无法检查更新：${message}', { message: '' }))
+    const list = Array.isArray(bundles.value) ? bundles.value : []
+    const own = list.find((item) => item?.name === PACKAGE_NAME)
+    const legacy = list.find((item) => item?.name === LEGACY_SEND_IMAGE)
+    panel.store.set({ legacySendImage: Boolean(legacy?.installed) })
+    if (!own) {
+      panel.store.set({
+        update: { ...updateBase(), phase: 'error', message: T('找不到连接器插件记录。') },
+      })
+      return
+    }
+    const currentVersion = typeof own.version === 'string' && own.version ? own.version : undefined
+    if (own.update !== 'registry') {
+      panel.store.set({
+        update: { ...updateBase(), phase: 'unsupported', currentVersion, message: notUpdatableReason(own) },
+      })
+      return
+    }
+    const answer = await manager.listVersions(PACKAGE_NAME, {})
+    if (!answer?.ok) throw new Error(answer?.error?.message ?? T('无法检查更新：${message}', { message: '' }))
+    const versionList = answer.value
+    if (versionList?.status !== 'listed') {
+      const problem = versionList?.problem
+      const message = problem === 'not-updatable'
+        ? T('当前安装方式不支持面板内更新。')
+        : T('无法检查更新：${message}', { message: versionList?.reason ?? '' })
+      panel.store.set({
+        update: {
+          ...updateBase(),
+          phase: problem === 'not-updatable' ? 'unsupported' : 'error',
+          currentVersion: currentVersion ?? versionList?.installed ?? null,
+          message,
+        },
+      })
+      return
+    }
+    const candidate = Array.isArray(versionList.versions)
+      ? versionList.versions.find((version) => version?.bundle === true
+        && version.incompatible === undefined
+        && version.deprecated === undefined
+        && version.prerelease !== true)
+      : undefined
+    if (candidate) {
+      panel.store.set({
+        update: {
+          ...updateBase(),
+          phase: 'available',
+          currentVersion: versionList.installed ?? currentVersion ?? null,
+          targetVersion: candidate.version,
+          registry: versionList.registry ?? null,
+        },
+      })
+    } else {
+      panel.store.set({
+        update: {
+          ...updateBase(),
+          phase: 'current',
+          currentVersion: versionList.installed ?? currentVersion ?? null,
+        },
+      })
+    }
+  } catch (error) {
+    panel.store.set({
+      update: {
+        ...updateBase(),
+        phase: 'error',
+        message: T('无法检查更新：${message}', { message: describe(error) }),
+      },
+    })
+  }
+}
+
+async function runUpdate(panel) {
+  const manager = panel.pluginManager
+  const state = panel.store.get().update
+  if (!manager || state?.phase !== 'available' || !state.targetVersion) return
+  const from = state.currentVersion ?? ''
+  const to = state.targetVersion
+  const requestId = `ml-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  writeStoredUpdate({ phase: 'running', from, to, requestId, startedAt: Date.now() })
+  panel.store.set({
+    update: { ...state, phase: 'updating', requestId, step: null, steps: [], message: null },
+  })
+  try {
+    const answer = await manager.updateBundle(PACKAGE_NAME, to, {
+      registry: state.registry ?? null,
+      requestId,
+    })
+    if (!answer?.ok) {
+      const message = T('更新失败：${message}', { message: answer?.error?.message ?? '' })
+      writeStoredUpdate({ phase: 'done', ok: false, from, to, message })
+      panel.store.set({
+        update: { ...updateBase(), phase: 'error', currentVersion: from, targetVersion: to, message },
+      })
+      return
+    }
+    const result = answer.value
+    const application = result?.result?.application
+    if (application === 'applied') {
+      const message = T('更新已完成：${version}', { version: result?.to ?? to })
+      writeStoredUpdate({ phase: 'done', ok: true, from, to, message })
+      panel.store.set({
+        update: { ...updateBase(), phase: 'done', currentVersion: result?.to ?? to, targetVersion: to, message },
+      })
+    } else if (application === 'restart-required') {
+      const message = T('需要重启 DSH 才能生效。')
+      writeStoredUpdate({ phase: 'done', ok: false, from, to, message })
+      panel.store.set({
+        update: { ...updateBase(), phase: 'error', currentVersion: from, targetVersion: to, message },
+      })
+    } else {
+      const reason = result?.result?.error?.message ?? result?.restore?.error?.message ?? ''
+      const message = T('更新失败：${message}', { message: reason })
+      writeStoredUpdate({ phase: 'done', ok: false, from, to, message })
+      panel.store.set({
+        update: { ...updateBase(), phase: 'error', currentVersion: from, targetVersion: to, message },
+      })
+    }
+  } catch (error) {
+    const message = T('更新失败：${message}', { message: describe(error) })
+    writeStoredUpdate({ phase: 'done', ok: false, from, to, message })
+    panel.store.set({
+      update: { ...updateBase(), phase: 'error', currentVersion: from, targetVersion: to, message },
+    })
+  }
+}
+
+/**
+ * 自更新会把旧插件和面板一起卸载；新实例启动后读取落盘的运行态，
+ * 用宿主当前的插件版本核对结果，而不是猜。
+ */
+async function reconcileUpdate(panel) {
+  const stored = readStoredUpdate()
+  if (!stored || typeof stored !== 'object') return
+  if (stored.phase === 'done') {
+    panel.store.set({
+      update: {
+        ...updateBase(),
+        phase: stored.ok ? 'done' : 'error',
+        currentVersion: stored.from ?? null,
+        targetVersion: stored.to ?? null,
+        message: stored.message ?? null,
+      },
+    })
+    return
+  }
+  if (stored.phase !== 'running' || !stored.to) return
+  const manager = panel.pluginManager
+  if (!manager) return
+  let current
+  try {
+    const bundles = await manager.listBundles({ names: [PACKAGE_NAME] })
+    if (bundles?.ok) {
+      const list = Array.isArray(bundles.value) ? bundles.value : []
+      const own = list.find((item) => item?.name === PACKAGE_NAME)
+      current = typeof own?.version === 'string' ? own.version : undefined
+    }
+  } catch {
+    current = undefined
+  }
+  if (current === stored.to) {
+    const message = T('更新已完成：${version}', { version: stored.to })
+    writeStoredUpdate({ phase: 'done', ok: true, from: stored.from, to: stored.to, message })
+    panel.store.set({
+      update: { ...updateBase(), phase: 'done', currentVersion: current, targetVersion: stored.to, message },
+    })
+  } else if (current && current === stored.from) {
+    const message = T('更新未完成，当前仍为 ${version}。', { version: current })
+    writeStoredUpdate({ phase: 'done', ok: false, from: stored.from, to: stored.to, message })
+    panel.store.set({
+      update: { ...updateBase(), phase: 'error', currentVersion: current, targetVersion: stored.to, message },
+    })
+  } else {
+    const message = T('无法确认更新结果，请再次检查。')
+    writeStoredUpdate({ phase: 'done', ok: false, from: stored.from, to: stored.to, message })
+    panel.store.set({
+      update: { ...updateBase(), phase: 'error', currentVersion: current ?? null, targetVersion: stored.to, message },
+    })
+  }
+}
+
+function wireUpdate(panel, ctx) {
+  if (typeof ctx.inject !== 'function') return
+  try {
+    ctx.inject(['remote', 'remote.pluginManager'], (scope) => {
+      const remote = scope.remote
+      const manager = remote?.pluginManager
+      if (!manager || typeof manager.listVersions !== 'function' || typeof manager.updateBundle !== 'function') return
+      panel.pluginManager = manager
+      panel.remote = remote
+      const bindEvents = () => {
+        if (typeof remote.$on !== 'function') return undefined
+        const off = remote.$on('plugin-manager/update-state', (progress) => {
+          const update = panel.store.get().update
+          if (!update || update.requestId !== progress?.requestId) return
+          const step = progress?.step
+          const steps = Array.isArray(update.steps) ? update.steps : []
+          panel.store.set({
+            update: { ...update, step, steps: steps.includes(step) ? steps : [...steps, step] },
+          })
+        })
+        return () => {
+          try {
+            if (typeof off === 'function') off()
+            else off?.dispose?.()
+          } catch {
+            /* the scope is already gone */
+          }
+        }
+      }
+      try {
+        if (typeof scope.effect === 'function') scope.effect(() => bindEvents(), 'mobile-link: update events')
+        else bindEvents()
+      } catch (error) {
+        report(ctx, `更新事件监听没挂上：${describe(error)}`)
+      }
+      void reconcileUpdate(panel)
+      if (panel.store.get().open) maybeCheckUpdate(panel)
+    })
+  } catch (error) {
+    report(ctx, `更新入口没挂上：${describe(error)}`)
+  }
+}
+
+function updateSection(React, ui, state, controller) {
+  const update = state.update
+  const children = []
+  if (state.legacySendImage) {
+    children.push(React.createElement('div', {
+      className: 'dsh-mobile-link-note dsh-mobile-link-error', key: 'legacy',
+    }, T('检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。')))
+  }
+  if (!update || update.phase === 'idle') {
+    return children.length
+      ? React.createElement('div', { className: 'dsh-mobile-link-section' }, children)
+      : null
+  }
+  children.push(React.createElement('div', {
+    className: 'dsh-mobile-link-section-title', key: 'title',
+  }, T('版本更新')))
+  if (update.currentVersion) {
+    children.push(React.createElement('div', { className: 'dsh-mobile-link-note', key: 'current' },
+      T('当前版本：${version}', { version: update.currentVersion })))
+  }
+  if (update.phase === 'checking') {
+    children.push(React.createElement('div', { className: 'dsh-mobile-link-note', key: 'checking' },
+      T('正在检查更新…')))
+  } else if (update.phase === 'available') {
+    children.push(React.createElement('div', { className: 'dsh-mobile-link-note', key: 'available' },
+      T('发现新版本 ${version}', { version: update.targetVersion })))
+    children.push(React.createElement(ui.Button, {
+      key: 'update', variant: 'primary', type: 'button', onClick: () => controller.updateNow(),
+    }, T('更新到 ${version}', { version: update.targetVersion })))
+  } else if (update.phase === 'current') {
+    children.push(React.createElement('div', { className: 'dsh-mobile-link-note', key: 'current' },
+      T('已是最新版本')))
+  } else if (update.phase === 'updating') {
+    children.push(React.createElement('div', { className: 'dsh-mobile-link-note', key: 'updating' },
+      T('正在更新…')))
+    const step = update.step ?? (Array.isArray(update.steps) ? update.steps.at(-1) : null)
+    if (step) {
+      children.push(React.createElement('div', { className: 'dsh-mobile-link-note', key: 'step' },
+        T('更新中：${step}', { step: updateStepLabel(step) })))
+    }
+  } else {
+    children.push(React.createElement('div', {
+      className: update.phase === 'error'
+        ? 'dsh-mobile-link-note dsh-mobile-link-error'
+        : 'dsh-mobile-link-note',
+      key: 'status',
+    }, update.message ?? (update.phase === 'unsupported'
+      ? T('当前安装方式不支持面板内更新。')
+      : T('无法确认更新结果，请再次检查。'))))
+  }
+  if (update.phase !== 'checking' && update.phase !== 'updating'
+      && update.phase !== 'available' && update.phase !== 'unsupported') {
+    children.push(React.createElement(ui.Button, {
+      key: 'check', variant: 'outline', type: 'button', onClick: () => controller.checkUpdate(),
+    }, T('检查更新')))
+  }
+  return React.createElement('div', { className: 'dsh-mobile-link-section' }, children)
+}
+
 async function loadStatus(panel) {
   try {
     const status = await requestJson(STATUS_ROUTE, { method: 'GET' })
@@ -1302,6 +1880,7 @@ function openPanel(panel) {
   if (!panel.style?.node?.isConnected) panel.style = ensureStyle()
   panel.store.set({ open: true, now: Date.now(), copied: false })
   panel.lastStatusAt = Date.now()
+  maybeCheckUpdate(panel)
   void loadStatus(panel).then((status) => {
     if (!panel.disposed && status?.connected === true && !needsEnroll(status)) {
       void refreshCode(panel)
@@ -1528,6 +2107,9 @@ function createController() {
     confirmRevoke: () => { void confirmRevoke(panel) },
     openGuide: () => openGuide(panel),
     closeGuide: () => closeGuide(panel),
+    bindUpdate: (ctx) => wireUpdate(panel, ctx),
+    checkUpdate: () => { void checkForUpdates(panel) },
+    updateNow: () => { void runUpdate(panel) },
     start: () => startPanel(panel),
   }
 }
@@ -1720,8 +2302,9 @@ function codeSection(React, controller, ui, state) {
   children.push(React.createElement('div', { className: 'dsh-mobile-link-card-main', key: 'main' }, main))
   return React.createElement('div', { className: 'dsh-mobile-link-card' }, children)
 }
-function deviceRow(React, ui, device, online, controller) {
+function deviceRow(React, ui, device, online, controller, minClientBuild) {
   const meta = [device.model, clientLabel(device.client)].filter(Boolean).join(' · ')
+  const appNeedsUpdate = isOlderBuild(device.client?.build, minClientBuild)
   return React.createElement('div', { className: 'dsh-mobile-link-device', key: device.deviceId ?? device.name },
     React.createElement(ui.StateDot, { state: online ? 'done' : 'idle' }),
     React.createElement('div', { style: { minWidth: 0 } },
@@ -1729,7 +2312,11 @@ function deviceRow(React, ui, device, online, controller) {
         React.createElement('div', { className: 'dsh-mobile-link-device-name' }, device.name ?? T('未命名设备')),
         React.createElement(ui.Tag, { tone: online ? 'success' : 'quiet', className: 'dsh-mobile-link-tag' },
           online ? T('在线') : T('离线'))),
-      meta ? React.createElement('div', { className: 'dsh-mobile-link-device-meta' }, meta) : null),
+      meta ? React.createElement('div', { className: 'dsh-mobile-link-device-meta' }, meta) : null,
+      appNeedsUpdate
+        ? React.createElement('div', { className: 'dsh-mobile-link-device-meta dsh-mobile-link-error' },
+          T('手机 App 需更新到 ${version}', { version: minClientBuild }))
+        : null),
     React.createElement('button', {
       type: 'button', className: 'dsh-mobile-link-revoke',
       onClick: () => controller.requestRevoke(device),
@@ -1737,9 +2324,10 @@ function deviceRow(React, ui, device, online, controller) {
 }
 function devicesSection(React, ui, state, controller) {
   const devices = pairedRows(state)
+  const minClientBuild = state.status?.minClientBuild
   const rows = devices.length === 0
     ? [React.createElement('div', { className: 'dsh-mobile-link-note', key: 'none' }, T('暂无已配对设备。'))]
-    : devices.map((device) => deviceRow(React, ui, device, device.online, controller))
+    : devices.map((device) => deviceRow(React, ui, device, device.online, controller, minClientBuild))
   return React.createElement('div', { className: 'dsh-mobile-link-section' },
     React.createElement('div', { className: 'dsh-mobile-link-section-title' }, T('已配对设备')),
     React.createElement('div', { className: 'dsh-mobile-link-devices' }, rows),
@@ -1809,6 +2397,8 @@ function guideOverlay(React, ui, controller) {
 }
 function panelBody(React, controller, ui, state) {
   const children = [statusSection(React, ui, state)]
+  const update = updateSection(React, ui, state, controller)
+  if (update) children.push(update)
   if (!state.status) {
     children.push(React.createElement('div', { className: 'dsh-mobile-link-note', key: 'loading' },
       state.statusError ? T('无法读取连接状态。') : T('正在读取状态…')))
@@ -1852,6 +2442,380 @@ function makePanel(React, controller, ui) {
   }
 }
 
+/**
+ * 原 send-image 插件的客户端半边（窗口内截图入口 + send_image 图片卡片）。
+ * 合并进连接器时保留原槽位、快捷键与样式 id；所有注册各自失败降级，不拖垮移动端连接面板。
+ */
+function installSendImageClient(ctx, React, primitives, ui) {
+  /** 文档相对路径：宿主把插件路由挂在同一个源上。 */
+  const ROUTE = 'send-image/screenshot'
+
+  /**
+   * 默认快捷键：`⌥⌘S`（macOS）/ `Alt+Ctrl+S`（Windows），四个档案统一。
+   *
+   * 取值是**机械验算**出来的，不是挑好看：官方对 web 运行时只允许"两修饰键含 primary 且带
+   * alt/shift"这类组合（`isWebBindingAllowed`），并且注册表在注册时把新命令的默认键与已注册命令
+   * 比对、重叠即抛 `Conflicting shortcut defaults`。第一版用 `⌥⌘A`，正是官方 `session.archive`
+   * 的 web 默认键。`test/shortcut-default.test.js` 会读已安装的官方 bundle 抽出默认键集合，断言本键
+   * 不在其中——官方哪天占了 `KeyS`，那条用例先红，不用等到启动崩溃。
+   */
+  const HOTKEY = { code: 'KeyS', modifiers: ['primary', 'alt'] }
+  const COMMAND_ID = 'send-image.screenshot'
+  const LABEL = '截图并附上'
+  /** 按钮正面的固定前缀；热键拼在它后面（`截图 ⌥⌘S`，owner 2026-10-17 要求）。 */
+  const BUTTON_TEXT = '截图'
+  const SLOT_NAME = 'conversation.input.left'
+  const SLOT_ID = 'send-image-screenshot'
+  const STYLE_ID = 'dsh-send-image-style'
+  const BUTTON_CLASS = 'dsh-send-image-button'
+  /** 提示浮层自己消失的时间；插件被禁用时不等它，直接撤掉。 */
+  const TOAST_MS = 9000
+
+  /**
+   * 当前是不是 macOS：热键写法跟平台走（`⌥⌘S` / `Ctrl+Alt+S`），按钮正面要写对。
+   *
+   * 先读宿主自己在 `<html data-platform>` 上写的判定（官方同一处），取不到再看 UA；
+   * 两者都没有时按 macOS 处理（本机与官方桌面版都是 macOS）。
+   */
+  function detectMac() {
+    try {
+      const flag = globalThis.document?.documentElement?.dataset?.platform
+      if (typeof flag === 'string' && flag) return flag === 'darwin'
+    } catch { /* 读不到就往下走 */ }
+    try {
+      return /Mac|iPhone|iPad|iPod/i.test(String(globalThis.navigator?.userAgent ?? ''))
+    } catch {
+      return true
+    }
+  }
+
+  /** 按钮正面：`截图 ⌥⌘S`（Windows 为 `截图 Ctrl+Alt+S`）——热键直接写在字上，不做悬停提示。 */
+  function buttonText(isMac) {
+    return `${BUTTON_TEXT} ${isMac ? '⌥⌘S' : 'Ctrl+Alt+S'}`
+  }
+
+  /** 读屏用的名字：把"这是截图按钮、热键是什么"说全（不是可见的悬停提示）。 */
+  function buttonAria(isMac) {
+    return `${BUTTON_TEXT}（快捷键：${isMac ? '⌥⌘S' : 'Ctrl+Alt+S'}）`
+  }
+
+  /**
+   * 注入的样式表。
+   *
+   * 按钮那几条**只在降级路径上生效**：正常路径用官方 primitives 的 `Button`（与输入区里
+   * 官方按钮同一套 CSS-module 类，颜色随主题、也不需要我们猜 token）。只有当宿主没有
+   * `@deepseek-ai/dsh-client-ui-primitives`（老宿主）时，才退回这个自带 class 的裸 `button`，
+   * 此时这几条按官方输入区控件的 token 兜底（变量缺失还有字面兜底值）；
+   * 所以它们不再参与"像不像原生"这件事，不要照着它们调外观。
+   */
+  const CSS = [
+    '#dsh-send-image-toast{position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);',
+    'bottom:88px;max-width:min(560px,86vw);padding:10px 14px;border-radius:10px;',
+    'background:rgba(32,32,36,.96);color:#fff;font-size:13px;line-height:1.5;',
+    'box-shadow:0 8px 28px rgba(0,0,0,.28)}',
+    // 降级路径（拿不到官方 primitives 时）的兜底观感：圆角/高度/字号/字重/内距照抄输入区里的
+    // 官方触发器，文字用 `--dsw-alias-label-secondary`，`hover` 用官方交互底色，键盘聚焦用同一条
+    // focus ring，禁用态用 `--dsw-alias-label-dimmed`；变量缺失时有兜底值。
+    '.dsh-send-image-button{border-radius:var(--dsw-radius-sm,8px);height:28px;',
+    'color:var(--dsw-alias-label-secondary,inherit);background:none;border:none;cursor:pointer;',
+    'align-items:center;gap:4px;padding:0 8px;font:inherit;font-size:13px;font-weight:500;',
+    'line-height:20px;display:inline-flex}',
+    '.dsh-send-image-button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(15,17,21,.06))}',
+    '.dsh-send-image-button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4176e6))}',
+    '.dsh-send-image-button:disabled{color:var(--dsw-alias-label-dimmed,inherit);cursor:default}',
+    '.dsh-send-image-toolview{max-width:100%;overflow:hidden}',
+    '.dsh-send-image-tooltext{font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary,inherit);white-space:pre-wrap;overflow-wrap:anywhere}',
+  ].join('')
+
+  /** 出问题时只写日志，绝不把异常抛出插件边界。 */
+  function report(ctx, message) {
+    const text = `send-image: ${message}`
+    try {
+      if (typeof ctx?.logger?.warn === 'function') ctx.logger.warn(text)
+      else console.warn(text)
+    } catch {
+      /* 连日志都写不了就算了，不能因此失败 */
+    }
+  }
+
+  /** 可读的失败原因。 */
+  function describe(error) {
+    if (error instanceof Error) return error.message
+    return String(error)
+  }
+
+  /**
+   * 样式表：只在页面里存在一份。
+   *
+   * 用带 id 的 `<style>` 而不是给每个元素写内联样式，是为了"禁用即退场"只有一处要清。
+   */
+  function ensureStyle() {
+    if (typeof document === 'undefined' || !document.head) return null
+    const existing = document.getElementById(STYLE_ID)
+    if (existing !== null && existing !== undefined) return existing
+    const style = document.createElement('style')
+    style.id = STYLE_ID
+    style.textContent = CSS
+    document.head.appendChild(style)
+    return style
+  }
+
+  /** 浮层：同一时刻最多一个；记在 state 上，插件退场时一起撤掉。 */
+  function notify(state, message) {
+    const text = String(message ?? '').trim()
+    if (!text) return
+    if (typeof document === 'undefined' || !document.body) {
+      console.warn(`send-image: ${text}`)
+      return
+    }
+    state.dismissToast?.()
+    const box = document.createElement('div')
+    box.id = 'dsh-send-image-toast'
+    box.setAttribute('role', 'status')
+    box.textContent = text
+    document.body.appendChild(box)
+    const timer = setTimeout(() => dismiss(), TOAST_MS)
+    const dismiss = () => {
+      clearTimeout(timer)
+      box.remove?.()
+      if (state.dismissToast === dismiss) state.dismissToast = null
+    }
+    state.dismissToast = dismiss
+  }
+
+  /** 让宿主去截一张；成功拿到 PNG 字节，否则拿到分类与提示。 */
+  async function requestCapture(sessionId) {
+    const response = await fetch(ROUTE, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    })
+    const type = String(response.headers?.get?.('content-type') ?? '')
+    if (response.ok && type.includes('image/png')) {
+      return { kind: 'ok', blob: await response.blob() }
+    }
+    const payload = await response.json().catch(() => undefined)
+    return { kind: payload?.kind ?? 'failed', message: payload?.message }
+  }
+
+  /**
+   * 把图片交给官方附件栏：合成一次 drop。
+   *
+   * 只进入待发送栏，不触发发送——这是官方没有公开"插入草稿附件"API 时唯一既走官方校验、
+   * 又不发送的路径。
+   */
+  function attachToComposer(blob) {
+    const file = new File([blob], `shot-${Date.now()}.png`, { type: 'image/png' })
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(file)
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
+  }
+
+  /** 插件实例的全部可变状态（fiber 一份；退场后不再写页面）。 */
+  function makeState() {
+    return { session: '', busy: false, disposed: false, style: null, dismissToast: null }
+  }
+
+  /** 建立本插件在页面上持有的资源，返回它们的清理函数。 */
+  function ownPageResources(state) {
+    state.style = ensureStyle()
+    return () => {
+      state.disposed = true
+      state.dismissToast?.()
+      state.style?.remove?.()
+      state.style = null
+    }
+  }
+
+  /** 一次触发的完整动作：请求宿主 → 成功则交给附件栏，其余按分类反馈。 */
+  function makeRunner(state) {
+    return async () => {
+      if (state.busy || state.disposed) return
+      state.busy = true
+      try {
+        const result = await requestCapture(state.session)
+        if (state.disposed) return
+        if (result.kind === 'ok') attachToComposer(result.blob)
+        else if (result.kind !== 'cancelled') notify(state, result.message ?? '截图失败')
+      } catch (error) {
+        if (!state.disposed) notify(state, `截图失败：${describe(error)}`)
+      } finally {
+        state.busy = false
+      }
+    }
+  }
+
+  /** 注册 ⌥⌘S：页面空白处与输入框里都生效，模态打开时不抢键。 */
+  function registerShortcut(ctx, state) {
+    try {
+      ctx.effect(() => ctx.shortcuts.register({
+        id: COMMAND_ID,
+        label: () => LABEL,
+        aliases: ['screenshot', 'snip'],
+        defaults: {
+          'desktop:macos': HOTKEY,
+          'desktop:windows': HOTKEY,
+          'web:macos': HOTKEY,
+          'web:windows': HOTKEY,
+        },
+        regions: ['page', 'editable'],
+        modals: [],
+        resolve: () => ({ status: 'handled', run: state.runCapture }),
+      }), 'send-image: screenshot command')
+    } catch (error) {
+      report(ctx, `快捷键没注册上（按钮仍可用）：${describe(error)}`)
+    }
+  }
+
+  /**
+   * 宿主 `Button` 是不是能直接交给 `createElement` 的组件类型。
+   *
+   * **不能用 `typeof === 'function'` 判**：官方 primitives 的 `Button` 是
+   * `forwardRef(...)` 的返回值，那是一个带 `$$typeof` 的对象，不是函数。2026-10-17
+   * 那次"改成原生外观"就是死在这一点上——判断永远为假，插件一直在走自己画的裸
+   * `button`，按钮观感因此和旁边那一排始终不是一套。
+   */
+  function isRenderableComponent(value) {
+    if (typeof value === 'function') return true
+    if (value === null || typeof value !== 'object') return false
+    const tag = value.$$typeof
+    return tag === Symbol.for('react.forward_ref')
+      || tag === Symbol.for('react.memo')
+      || tag === Symbol.for('react.lazy')
+  }
+
+  /**
+   * 输入区左侧按钮：给不知道快捷键的人一个入口，也是热键冲突时的唯一出路。
+   *
+   * 外观交给**官方 primitives 的 `Button`**（`ghost` + `sm`，与输入区里那一排官方控件同族）：
+   * 宿主换主题、改按钮样式都自动跟随，不需要插件去猜 token。
+   *
+   * 热键直接写在按钮正面（`截图 ⌥⌘S`），**不做悬停提示**（owner 2026-10-17 要求：光标提示的
+   * 出现时机不由插件掌握，写在字上最稳）。因此这里既不挂原生 `title`，也不用官方 `Tooltip`。
+   * 拿不到 `Button`（老宿主）时退回自带 class 的裸 `button`（样式见 CSS 里那几条兜底规则），
+   * 保证按钮在任何宿主上都还在；那条路径**每次渲染都补一次样式表**——热更换代会把共享的
+   * `<style>` 一起撤掉，撤掉之后裸按钮就退化成浏览器默认的灰底描边（2026-10-17 就是这样）。
+   */
+  function registerButton(ctx, state, React, primitives) {
+    const isMac = detectMac()
+    const text = buttonText(isMac)
+    const aria = buttonAria(isMac)
+    const OfficialButton = primitives?.Button
+    const official = isRenderableComponent(OfficialButton)
+    try {
+      ctx.slots.inject(SLOT_NAME, () => ctx.slots.register(
+        { name: SLOT_NAME, id: SLOT_ID, order: 40, label: () => LABEL },
+        (props) => {
+          state.session = props?.sessionId ?? state.session
+          const onClick = () => state.runCapture()
+          if (official) {
+            return React.createElement(OfficialButton, {
+              // ghost = 透明底、无描边、悬停才有底色；sm = 28px 高，与输入区那一排同尺寸。
+              variant: 'ghost',
+              size: 'sm',
+              'aria-label': aria,
+              onClick,
+            }, text)
+          }
+          // 兜底路径：每次渲染确认样式表还在（热更换代会撤掉共享的 <style>）。
+          ensureStyle()
+          return React.createElement('button', {
+            type: 'button',
+            className: BUTTON_CLASS,
+            'aria-label': aria,
+            onClick,
+          }, text)
+        },
+      ))
+    } catch (error) {
+      report(ctx, `输入区按钮没注册上：${describe(error)}`)
+    }
+  }
+
+  /** 让桌面端与 Web 端在 send_image 的工具卡里真正看到图片。 */
+  function registerSendImageToolview(targetCtx) {
+    if (typeof targetCtx?.slots?.inject !== 'function') return
+    function SendImageToolview(props) {
+      const disclosure = typeof props?.useDisclosure === 'function' ? props.useDisclosure() : null
+      const open = disclosure ? disclosure.expanded : true
+      const toggle = disclosure ? disclosure.toggle : () => {}
+      const block = props?.block
+      const content = props?.phase === 'result' && Array.isArray(block?.content) ? block.content : []
+      const images = []
+      const texts = []
+      for (const part of content) {
+        if (part?.type === 'image' && typeof part.attachment?.attachmentId === 'string' && part.attachment.attachmentId) {
+          images.push({ attachment: part.attachment })
+        } else if (part?.type === 'text' && typeof part.text === 'string') {
+          texts.push(part.text)
+        }
+      }
+      const gallery = images.length > 0 && typeof props?.renderFactorySlot === 'function'
+        && typeof props?.loadImage === 'function'
+        ? props.renderFactorySlot('conversation.images.content', {
+          images, loadImage: props.loadImage, align: 'start',
+        })
+        : null
+      const children = []
+      if (gallery) {
+        children.push(React.createElement('div', { className: 'dsh-send-image-toolview', key: 'gallery' }, gallery))
+      }
+      if (texts.length > 0) {
+        children.push(React.createElement('div', { className: 'dsh-send-image-tooltext', key: 'text' }, texts.join('\n')))
+      }
+      if (images.length > 0 && !gallery) {
+        children.push(React.createElement('div', { className: 'dsh-send-image-tooltext', key: 'unavailable' }, '图片暂时无法显示'))
+      }
+      if (children.length === 0) {
+        children.push(React.createElement('div', { className: 'dsh-send-image-tooltext', key: 'waiting' },
+          props?.phase === 'result' ? '没有可显示的图片结果' : '正在发送图片…'))
+      }
+      const title = props?.phase === 'result'
+        ? (block?.isError ? '发送图片失败' : '发送图片')
+        : '发送图片…'
+      if (ui?.DisclosureRow) {
+        return React.createElement(ui.DisclosureRow, {
+          title, open, expandable: true, onToggle: toggle,
+        }, children)
+      }
+      return React.createElement('div', { className: 'dsh-send-image-toolview' }, children)
+    }
+    try {
+      targetCtx.slots.inject('tool.call.toolview', () => targetCtx.slots.register(
+        { name: 'tool.call.toolview', key: 'send_image' }, SendImageToolview))
+    } catch (error) {
+      report(targetCtx, `图片卡片没注册上：${describe(error)}`)
+    }
+  }
+
+  const state = makeState()
+  state.runCapture = makeRunner(state)
+  try {
+    ctx.effect(() => ownPageResources(state), 'mobile-link: send-image page resources')
+  } catch (error) {
+    report(ctx, `发图页面资源没起来：${describe(error)}`)
+  }
+  try {
+    registerButton(ctx, state, React, primitives)
+  } catch (error) {
+    report(ctx, `输入区按钮没注册上：${describe(error)}`)
+  }
+  try {
+    if (typeof ctx.inject === 'function') {
+      ctx.inject(['shortcuts'], (scope) => registerShortcut(scope, state))
+    } else {
+      registerShortcut(ctx, state)
+    }
+  } catch (error) {
+    report(ctx, `快捷键没注册上（按钮仍可用）：${describe(error)}`)
+  }
+  try {
+    registerSendImageToolview(ctx)
+  } catch (error) {
+    report(ctx, `图片卡片没注册上：${describe(error)}`)
+  }
+}
+
 window.__ModuleLoader__.load({
   id: 'dsh-plugin-mobile-link',
   factory: (require) => {
@@ -1867,14 +2831,21 @@ window.__ModuleLoader__.load({
     }
     /** 两个入口各自降级：一个注册不上，另一个仍然可用。 */
     function apply(ctx) {
+      LOCALE = resolveLocale(ctx)
+      // 发图与截图入口跟移动连接面板同一包，但各自注册、各自失败降级。
+      try {
+        installSendImageClient(ctx, React, ui, ui)
+      } catch (error) {
+        report(ctx, `发图入口没注册上：${error instanceof Error ? error.message : String(error)}`)
+      }
       if (!ui?.Modal || !ui?.Button || !ui?.StateDot) {
         // 官方原子组件是平台 seed 字（宿主启动时就冻结在模块表里），正常不会缺；缺了说明
         // 宿主形态不对，此时宁可不注册，也不摆一个与官方视觉无关的入口。
         report(ctx, T('官方原子组件不可用，移动端连接入口未注册'))
         return
       }
-      LOCALE = resolveLocale(ctx)
       const controller = createController()
+      controller.bindUpdate(ctx)
       // 宿主切换语言时不重载面板：改写全局语言并推动一次重渲染，入口与小窗一起换。
       // 宿主切换语言时按同一套优先级重算，再推一次重渲染。
       const applyLocale = () => {

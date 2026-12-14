@@ -120,10 +120,10 @@ function makeCtx({ registerThrows = false } = {}) {
 test('the bundle declares the package id and the official CJS-namespace shape', () => {
   const { document } = makeDom()
   const { spec, api } = loadBundle({ document })
-  assert.equal(spec.id, 'dsh-plugin-send-image', 'bundle id 必须等于包名，否则宿主图里找不到')
+  assert.equal(spec.id, 'dsh-plugin-mobile-link', 'bundle id 必须等于包名，否则宿主图里找不到')
   assert.equal(typeof spec.factory, 'function')
   assert.equal(api[Symbol.toStringTag], 'Module', 'factory 必须返回 CJS 命名空间')
-  assert.deepEqual([...api.inject], ['shortcuts', 'slots'])
+  assert.deepEqual([...api.inject], ['slots'])
   assert.equal(typeof api.apply, 'function')
 })
 
@@ -150,7 +150,7 @@ test('the composer button writes 截图 and the shortcut on its face, with no ho
   const { api, officialButton } = loadBundle({ document })
   const { ctx, state } = makeCtx()
   api.apply(ctx)
-  assert.deepEqual(state.slotKeys, ['conversation.input.left'])
+  assert.deepEqual(state.slotKeys, ['conversation.input.left', 'tool.call.toolview'])
   const { spec, component } = state.slots[0]
   assert.equal(spec.name, 'conversation.input.left')
   assert.equal(spec.id, 'send-image-screenshot')
@@ -176,6 +176,34 @@ test('a forwardRef-shaped Button counts as the official one (the real host shape
   const element = state.slots[0].component({ sessionId: 'session-1' })
   assert.equal(element.type, officialButton, 'forwardRef 组件同样要交给官方 Button')
   assert.equal(element.props.className, undefined, '原生路径不带自有 class')
+})
+
+test('send_image registers a toolview that shows the image on desktop and Web', () => {
+  const { document } = makeDom()
+  const { api } = loadBundle({ document })
+  const { ctx, state } = makeCtx()
+  api.apply(ctx)
+  const slot = state.slots.find((entry) => entry.spec.name === 'tool.call.toolview')
+  assert.ok(slot, '没有注册 send_image 的桌面图片卡片')
+  assert.equal(slot.spec.key, 'send_image')
+
+  const attachment = {
+    attachmentId: 'att_1', mediaType: 'image/png', bytes: 12, width: 1, height: 1,
+  }
+  let factoryCall
+  const tree = slot.component({
+    phase: 'result',
+    block: { content: [{ type: 'image', attachment }, { type: 'text', text: '已发送' }] },
+    loadImage: () => undefined,
+    renderFactorySlot: (name, props) => {
+      factoryCall = { name, props }
+      return { type: 'gallery', props }
+    },
+    useDisclosure: () => ({ expanded: true, toggle() {} }),
+  })
+  assert.equal(factoryCall.name, 'conversation.images.content')
+  assert.equal(factoryCall.props.images[0].attachment.attachmentId, 'att_1')
+  assert.match(JSON.stringify(tree), /已发送/)
 })
 
 test('a host without the official primitives still gets a working button', () => {
@@ -229,7 +257,8 @@ test('a cancelled capture says nothing and attaches nothing', async () => {
   assert.equal(nodes.filter((node) => node.id === STYLE_ID).length, 1, '样式应当已注入')
   assert.equal(nodes.filter((node) => node.id === 'dsh-send-image-toast').length, 0, '取消不得弹提示')
   assert.equal(dispatched.length, 0, '取消不得往草稿里塞东西')
-  assert.equal(state.warnings.length, 0, '取消不该产生任何提示')
+  assert.equal(state.warnings.filter((line) => line.startsWith('send-image:')).length, 0,
+    '取消不该产生任何发图提示')
 })
 
 test('a permission failure shows the actionable message instead of attaching', async () => {
@@ -286,7 +315,10 @@ test('hot-plug: enable/disable three times leaves exactly one or zero of everyth
     const { ctx, state } = makeCtx()
     api.apply(ctx)
     assert.equal(state.commands.length, 1, `第 ${round} 轮启用：命令 1 条`)
-    assert.equal(state.slots.length, 1, `第 ${round} 轮启用：按钮 1 个`)
+    assert.equal(state.slots.filter((slot) => slot.spec.name === 'conversation.input.left').length, 1,
+      `第 ${round} 轮启用：按钮 1 个`)
+    assert.equal(state.slots.filter((slot) => slot.spec.name === 'tool.call.toolview').length, 1,
+      `第 ${round} 轮启用：图片卡片 1 个`)
     assert.equal(countStyles(), 1, `第 ${round} 轮启用：样式 1 份`)
 
     state.dispose()
@@ -340,6 +372,7 @@ test('failure isolation: a throwing registry never breaks the plugin or the call
   const { ctx, state } = makeCtx({ registerThrows: true })
   assert.doesNotThrow(() => api.apply(ctx), '注册失败必须被吞掉，绝不能抛给宿主')
   assert.equal(state.commands.length, 0)
-  assert.equal(state.slots.length, 1, '热键没注册上时按钮仍须可用')
+  assert.equal(state.slots.filter((slot) => slot.spec.name === 'conversation.input.left').length, 1,
+    '热键没注册上时按钮仍须可用')
   assert.match(state.warnings.join('\n'), /快捷键没注册上/)
 })

@@ -174,7 +174,7 @@ function makeFetch({ status = HEALTHY_STATUS, failStatus = false, failCode = fal
   return { impl, calls, mintCount: () => mints }
 }
 
-function loadBundle({ document, fetchImpl, clock, primitivesMissing = false, language = null } = {}) {
+function loadBundle({ document, fetchImpl, clock, primitivesMissing = false, language = null, storage = null } = {}) {
   const specs = []
   const timers = []
   const required = []
@@ -203,6 +203,7 @@ function loadBundle({ document, fetchImpl, clock, primitivesMissing = false, lan
     },
     setTimeout, clearTimeout, encodeURIComponent, console, Date: FakeDate,
     Object, Symbol, JSON, String, Number, Boolean, Array, Math,
+    localStorage: storage ?? makeStorage(),
   }
   // 默认不给 navigator：宿主以外的脚本环境（含本测试）读到的是"没有语言偏好"，落回中文。
   if (language !== null) sandbox.navigator = { language, languages: [language] }
@@ -224,8 +225,17 @@ function loadBundle({ document, fetchImpl, clock, primitivesMissing = false, lan
   return { spec, api, timers, tick, clock: now, required }
 }
 
+function makeStorage() {
+  const data = new Map()
+  return {
+    getItem: (key) => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => { data.set(key, String(value)) },
+    removeItem: (key) => { data.delete(key) },
+  }
+}
+
 /** 一个插件实例（fiber）的 stub：退出时按官方语义把注册与资源收回去。 */
-function makeCtx({ registerThrows = false, localeActive = null, localeCatalog = ['zh', 'en'] } = {}) {
+function makeCtx({ registerThrows = false, localeActive = null, localeCatalog = ['zh', 'en'], remote = null } = {}) {
   const state = { slots: [], slotKeys: [], cleanups: [], warnings: [], listeners: [] }
   const ctx = {
     effect: (callback) => {
@@ -264,6 +274,23 @@ function makeCtx({ registerThrows = false, localeActive = null, localeCatalog = 
       active = next
       for (const item of state.listeners.filter((entry) => entry.event === 'locale/change')) {
         item.listener({ active: next })
+      }
+    }
+  }
+  if (remote) {
+    ctx.inject = (services, callback) => {
+      if (services.includes('shortcuts')) {
+        callback(ctx)
+        return
+      }
+      if (services.includes('remote')) {
+        callback({
+          remote,
+          effect: (fn) => {
+            const cleanup = fn()
+            if (typeof cleanup === 'function') state.cleanups.push(cleanup)
+          },
+        })
       }
     }
   }
@@ -393,7 +420,8 @@ test('the sidebar gets one entry and the shell gets one panel', async () => {
   api.apply(ctx)
   await flush()
 
-  assert.deepEqual(state.slotKeys, ['sidebar.footer.action', 'shell.overlay'])
+  assert.deepEqual(state.slotKeys,
+    ['conversation.input.left', 'tool.call.toolview', 'sidebar.footer.action', 'shell.overlay'])
   const { entry, panel } = components(state)
   assert.equal(entry.spec.id, ENTRY_ID)
   assert.equal(panel.spec.id, PANEL_ID)
@@ -954,7 +982,7 @@ test('a recent failure is folded away, not a permanent red line', async () => {
   assert.match(JSON.stringify(render(panel.component({}))), /\$events stream unavailable/)
 })
 
-test('without the official primitives nothing is registered, and the reason is logged', async () => {
+test('without the official primitives the mobile panel is not registered, and the reason is logged', async () => {
   const { document } = makeDom()
   const { api } = loadBundle({ document, primitivesMissing: true })
   const { ctx, state } = makeCtx()
@@ -962,7 +990,9 @@ test('without the official primitives nothing is registered, and the reason is l
   await flush()
   // 官方原子组件是平台 seed 字，正常不会缺；缺了说明宿主形态不对——宁可不注册，
   // 也不摆一个与官方视觉无关的入口。
-  assert.equal(state.slots.length, 0)
+  const names = state.slots.map((slot) => slot.spec.name)
+  assert.equal(names.includes('sidebar.footer.action'), false)
+  assert.equal(names.includes('shell.overlay'), false)
   assert.match(state.warnings.join('\n'), /官方原子组件不可用/)
 })
 
@@ -973,7 +1003,7 @@ test('disabling the plugin takes the entry, the panel and the timers with it', a
   const ctxOne = makeCtx()
   first.api.apply(ctxOne.ctx)
   await flush()
-  assert.equal(ctxOne.state.slots.length, 2)
+  assert.equal(ctxOne.state.slots.length, 4)
   assert.ok(first.timers.length > 0, '启用时应当有轮询定时器')
 
   ctxOne.state.dispose()
@@ -986,7 +1016,7 @@ test('disabling the plugin takes the entry, the panel and the timers with it', a
   const ctxTwo = makeCtx()
   second.api.apply(ctxTwo.ctx)
   await flush()
-  assert.equal(ctxTwo.state.slots.length, 2)
+  assert.equal(ctxTwo.state.slots.length, 4)
 })
 
 test('a hot reload does not steal the new panel stylesheet', async () => {
@@ -1009,7 +1039,7 @@ test('a hot reload does not steal the new panel stylesheet', async () => {
 
   assert.equal(nodes.filter((node) => node.id === STYLE_ID).length, 1,
     '上一代的清理不得带走新一代仍在用的样式')
-  assert.equal(ctxTwo.state.slots.length, 2, '新一代的入口不受上一代退场影响')
+  assert.equal(ctxTwo.state.slots.length, 4, '新一代的入口不受上一代退场影响')
 
   ctxTwo.state.dispose()
   assert.equal(nodes.filter((node) => node.id === STYLE_ID).length, 0,
@@ -1022,7 +1052,8 @@ test('apply never throws when a slot registry refuses, and the other entry survi
   const { ctx, state } = makeCtx({ registerThrows: true })
   assert.doesNotThrow(() => api.apply(ctx))
   await flush()
-  assert.equal(state.warnings.length, 2, '两个入口各自降级并留日志')
+  assert.equal(state.warnings.filter((line) => line.startsWith('mobile-link:')).length, 2,
+    '两个入口各自降级并留日志')
   assert.match(state.warnings.join('\n'), /mobile-link:/)
 })
 
@@ -1180,4 +1211,133 @@ test('a revoked device left in the live router does not reappear in the full ros
   const markup = JSON.stringify(tree)
   assert.match(markup, /已配对 1\/8/)
   assert.doesNotMatch(markup, /DSH-Runner/, '全量列表没有的设备不能从旧 router 状态补回来')
+})
+
+const OWN_BUNDLE = {
+  name: 'dsh-plugin-mobile-link',
+  version: '0.8.3',
+  update: 'registry',
+  source: 'dsh-plugin-mobile-link@0.8.3',
+  installed: true,
+  enabled: true,
+  rows: [],
+  overrides: [],
+}
+
+const VERSION_LIST = {
+  status: 'listed',
+  installed: '0.8.3',
+  registry: null,
+  attempts: [],
+  versions: [{ version: '0.9.0', bundle: true, tags: ['latest'], prerelease: false }],
+  omitted: 0,
+}
+
+function makeRemote({ bundles = [OWN_BUNDLE], versions = VERSION_LIST, updateResult = null } = {}) {
+  const calls = []
+  const remote = {
+    async $on(event) {
+      calls.push(['$on', event])
+      return () => {}
+    },
+    pluginManager: {
+      async listBundles(options) {
+        calls.push(['listBundles', options])
+        return { ok: true, value: typeof bundles === 'function' ? bundles(options) : bundles }
+      },
+      async listVersions(name, options) {
+        calls.push(['listVersions', name, options])
+        return { ok: true, value: typeof versions === 'function' ? versions(name, options) : versions }
+      },
+      async updateBundle(name, version, options) {
+        calls.push(['updateBundle', name, version, options])
+        return {
+          ok: true,
+          value: typeof updateResult === 'function' ? updateResult(name, version, options) : updateResult,
+        }
+      },
+    },
+  }
+  return { remote, calls }
+}
+
+async function openUpdatePanel({ storage, remote, fetchImpl = makeFetch().impl }) {
+  const { document } = makeDom()
+  const { api } = loadBundle({ document, fetchImpl, storage })
+  const { ctx, state } = makeCtx({ remote })
+  api.apply(ctx)
+  await flush()
+  const { entry, panel } = components(state)
+  render(entry.component({})).props.onClick()
+  await flush()
+  await flush()
+  return { state, panel, document }
+}
+
+test('the panel offers the new connector version and updates in place', async () => {
+  const storage = makeStorage()
+  const { remote, calls } = makeRemote({
+    updateResult: {
+      from: '0.8.3',
+      to: '0.9.0',
+      step: 'install',
+      result: { changed: true, application: 'applied', stage: 'install', target: 'dsh-plugin-mobile-link@0.9.0' },
+    },
+  })
+  const { panel } = await openUpdatePanel({ storage, remote })
+  const tree = render(panel.component({}))
+  const markup = JSON.stringify(tree)
+  assert.match(markup, /发现新版本 0\.9\.0/)
+  const button = findByText(tree, 'button', '更新到 0.9.0')
+  assert.ok(button, '更新按钮没有出现')
+  button.props.onClick()
+  await flush()
+  await flush()
+  await flush()
+  const call = calls.find((item) => item[0] === 'updateBundle')
+  assert.ok(call, '点击后没有调用宿主更新接口')
+  assert.equal(call[1], 'dsh-plugin-mobile-link')
+  assert.equal(call[2], '0.9.0')
+  assert.equal(call[3].registry, null)
+  assert.match(call[3].requestId, /^ml-/)
+  assert.match(JSON.stringify(render(panel.component({}))), /更新已完成：0\.9\.0/)
+  assert.match(storage.getItem('dsh-mobile-link.update.v1'), /"ok":true/)
+})
+
+test('a local link install explains why the panel cannot update it', async () => {
+  const storage = makeStorage()
+  const { remote } = makeRemote({
+    bundles: [{ ...OWN_BUNDLE, update: undefined, source: 'link:/tmp/mobile-link' }],
+  })
+  const { panel } = await openUpdatePanel({ storage, remote })
+  const markup = JSON.stringify(render(panel.component({})))
+  assert.match(markup, /当前为本地链接安装，不能通过面板更新/)
+  assert.equal(markup.includes('更新到 0.9.0'), false)
+})
+
+test('the panel warns when the old send-image plugin is still installed', async () => {
+  const storage = makeStorage()
+  const { remote } = makeRemote({
+    bundles: [OWN_BUNDLE, {
+      name: 'dsh-plugin-send-image', version: '0.2.2', installed: true, enabled: true,
+      rows: [], overrides: [],
+    }],
+  })
+  const { panel } = await openUpdatePanel({ storage, remote })
+  const markup = JSON.stringify(render(panel.component({})))
+  assert.match(markup, /检测到旧发图插件/)
+  assert.match(markup, /dsh-plugin-send-image/)
+})
+
+test('after a self-update the new instance shows the result persisted by the old one', async () => {
+  const storage = makeStorage()
+  storage.setItem('dsh-mobile-link.update.v1', JSON.stringify({
+    phase: 'running', from: '0.8.3', to: '0.9.0', requestId: 'req-1', startedAt: Date.now(),
+  }))
+  const { remote } = makeRemote({
+    bundles: [{ ...OWN_BUNDLE, version: '0.9.0' }],
+  })
+  const { panel } = await openUpdatePanel({ storage, remote })
+  assert.match(JSON.stringify(render(panel.component({}))), /更新已完成：0\.9\.0/)
+  assert.match(storage.getItem('dsh-mobile-link.update.v1') ?? '{}', /"ok":true/)
 })

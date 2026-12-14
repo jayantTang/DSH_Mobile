@@ -123,32 +123,13 @@
         "SR-02.03",
         "SR-02.04",
         "SR-02.07",
+        "SR-02.19",
         "SR-03.01",
         "SR-03.02",
         "SR-03.05"
       ],
       "risk": "high",
       "budget": 120
-    },
-    {
-      "id": "send-image",
-      "title": "图片插件单测",
-      "layer": "unit",
-      "command": [
-        "npm",
-        "--prefix",
-        "plugins/send-image",
-        "test"
-      ],
-      "paths": [
-        "plugins/send-image/**"
-      ],
-      "requirements": [
-        "SR-02.07",
-        "SR-02.11"
-      ],
-      "risk": "low",
-      "budget": 60
     },
     {
       "id": "doubao-image",

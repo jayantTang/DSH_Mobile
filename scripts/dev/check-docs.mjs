@@ -54,7 +54,6 @@ const DOCS = [
   'docs/RELAY-NOTES.md',
   'plugins/README.md',
   'plugins/mobile-link/README.md',
-  'plugins/send-image/README.md',
   'plugins/doubao-image/README.md',
   'test/README.md',
   'test/rules/RULES.md',

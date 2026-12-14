@@ -4,7 +4,7 @@
  *
  * **Default mode is "prepare only"**: it captures or resolves the picture,
  * checks what the Host would refuse anyway, and prints a JSON descriptor on
- * stdout. The caller — the `send_image` tool in `plugins/send-image` — hands the
+ * stdout. The caller — the `send_image` tool in `plugins/mobile-link` — hands the
  * bytes to the Host's attachment service (`ctx.attachments.saveImage`) and puts
  * the resulting reference into its **tool result**, where every client renders
  * it inside the agent's own turn.

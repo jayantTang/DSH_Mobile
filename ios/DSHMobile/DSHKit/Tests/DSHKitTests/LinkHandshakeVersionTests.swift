@@ -35,4 +35,20 @@ struct LinkHandshakeVersionTests {
         #expect(handshake.hostVersion == nil)
         #expect(handshake.serverVersion == "0.6.5")
     }
+
+    @Test("最低移动端构建号可选，缺失与畸形都不误报")
+    func decodesOptionalMinClientBuild() throws {
+        let missing = try decode(#"{"serverVersion":"0.9.0","capabilities":[]}"#)
+        #expect(missing.minClientBuild == nil)
+        #expect(missing.requiresClientUpdate(currentBuild: "20261118.135") == false)
+
+        let malformed = try decode(#"{"serverVersion":"0.9.0","minClientBuild":7,"capabilities":[]}"#)
+        #expect(malformed.minClientBuild == nil)
+
+        let listed = try decode(#"{"serverVersion":"0.9.0","minClientBuild":"20261118.135","capabilities":[]}"#)
+        #expect(listed.minClientBuild == "20261118.135")
+        #expect(listed.requiresClientUpdate(currentBuild: "20261118.135") == false)
+        #expect(listed.requiresClientUpdate(currentBuild: "20261118.134") == true)
+        #expect(listed.requiresClientUpdate(currentBuild: nil) == false)
+    }
 }

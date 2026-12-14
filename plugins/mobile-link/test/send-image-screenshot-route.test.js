@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { registerScreenshotRoute, SCREENSHOT_ROUTE } from '../lib/screenshot-route.js'
+import { registerScreenshotRoute, SCREENSHOT_ROUTE } from '../lib/send-image/screenshot-route.js'
 
 /** 路由注册的桩：记下落表项，返回 disposer。 */
 function makeScope({ rejection, missingFence = false, host = 'legacy' } = {}) {
