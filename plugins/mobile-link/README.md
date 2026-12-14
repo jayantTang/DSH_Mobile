@@ -80,7 +80,8 @@ Image preview uses Windows PowerShell `System.Drawing`; the screenshot button
 and clipboard capture use PowerShell/WinForms, so Windows must have Windows
 PowerShell available. Screenshots fail with a readable error on the lock screen
 or secure desktop. If an older `dsh-plugin-send-image` is still installed,
-remove it before enabling the connector; the panel shows the migration prompt.
+the connector automatically disables it on activation; there is no need to
+remove it first, and only the built-in image capability remains active.
 
 ## Use
 

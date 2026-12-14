@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  buildArgs, describeSend, discardPrepared, name, publish,
+  buildArgs, createSendImageRegistration, describeSend, discardPrepared, name, publish,
   registerSendImage, renderResult, resolveSource, scriptPath,
 } from '../lib/send-image/index.js'
 import { capture, fileNameOf, generatePreview, parseWindowsPixelSize } from '../lib/send-image/send-image.mjs'
@@ -598,4 +598,32 @@ test('Windows pixel-size output and file names parse without platform assumption
   assert.equal(parseWindowsPixelSize('not numbers'), null)
   assert.equal(fileNameOf('C:\\Users\\me\\shot.png'), 'shot.png')
   assert.equal(fileNameOf('/tmp/a/b.jpg'), 'b.jpg')
+})
+
+test('a failed send_image registration can be retried after an old plugin is retired', () => {
+  let registered = 0
+  let blocked = true
+  const scope = {
+    tools: {
+      register() {
+        if (blocked) throw new Error('tool "send_image" is already registered')
+        registered += 1
+      },
+    },
+    attachments: {},
+    effect() {},
+  }
+  const ctx = {
+    inject(services, callback) {
+      if (services.includes('tools')) callback(scope)
+      if (services.includes('webServer')) callback({ webServer: { register() {} }, connection: {} })
+    },
+  }
+  const registration = createSendImageRegistration(ctx, { warn() {} })
+  assert.equal(registered, 0)
+  blocked = false
+  registration.register()
+  assert.equal(registered, 1)
+  registration.register()
+  assert.equal(registered, 1, '注册成功后重试不能重复注册')
 })

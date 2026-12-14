@@ -21,7 +21,6 @@ const ENTRY_ID = 'mobile-link-entry'
 const PANEL_ID = 'mobile-link-panel'
 const STYLE_ID = 'dsh-mobile-link-style'
 const PACKAGE_NAME = 'dsh-plugin-mobile-link'
-const LEGACY_SEND_IMAGE = 'dsh-plugin-send-image'
 const UPDATE_STORAGE_KEY = 'dsh-mobile-link.update.v1'
 /**
  * UI language: Chinese is the source language; English and Spanish come from the tables
@@ -47,7 +46,6 @@ const MESSAGES = {
     '需要重启 DSH 才能生效。': 'Restart DSH for this change to take effect.',
     '更新未完成，当前仍为 ${version}。': 'Update did not complete; still on ${version}.',
     '无法确认更新结果，请再次检查。': 'Could not confirm the update result; check again.',
-    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Old image plugin detected; remove dsh-plugin-send-image from the Plugins page first.',
     '版本更新': 'Version update',
     '当前版本：${version}': 'Current version: ${version}',
     '正在检查更新…': 'Checking for updates…',
@@ -166,7 +164,6 @@ const MESSAGES = {
     '需要重启 DSH 才能生效。': 'Reinicia DSH para aplicar este cambio.',
     '更新未完成，当前仍为 ${version}。': 'La actualización no se completó; sigues en ${version}.',
     '无法确认更新结果，请再次检查。': 'No se pudo confirmar el resultado; vuelve a comprobar.',
-    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Se detectó el complemento antiguo de imágenes; quita dsh-plugin-send-image desde la página de plugins.',
     '版本更新': 'Actualización de versión',
     '当前版本：${version}': 'Versión actual: ${version}',
     '正在检查更新…': 'Comprobando actualizaciones…',
@@ -285,7 +282,6 @@ const MESSAGES = {
     '需要重启 DSH 才能生效。': '反映するには DSH を再起動してください。',
     '更新未完成，当前仍为 ${version}。': '更新は完了しませんでした。現在は ${version} のままです。',
     '无法确认更新结果，请再次检查。': '更新結果を確認できません。再度確認してください。',
-    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': '古い画像プラグインを検出しました。プラグインページから dsh-plugin-send-image を削除してください。',
     '版本更新': 'バージョン更新',
     '当前版本：${version}': '現在のバージョン：${version}',
     '正在检查更新…': '更新を確認しています…',
@@ -404,7 +400,6 @@ const MESSAGES = {
     '需要重启 DSH 才能生效。': '需要重新啟動 DSH 才能生效。',
     '更新未完成，当前仍为 ${version}。': '更新未完成，目前仍為 ${version}。',
     '无法确认更新结果，请再次检查。': '無法確認更新結果，請再次檢查。',
-    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': '偵測到舊版發圖外掛，請先在插件頁移除 dsh-plugin-send-image。',
     '版本更新': '版本更新',
     '当前版本：${version}': '目前版本：${version}',
     '正在检查更新…': '正在檢查更新…',
@@ -523,7 +518,6 @@ const MESSAGES = {
     '需要重启 DSH 才能生效。': '적용하려면 DSH를 재시작해야 합니다.',
     '更新未完成，当前仍为 ${version}。': '업데이트가 완료되지 않았습니다. 현재 ${version}입니다.',
     '无法确认更新结果，请再次检查。': '업데이트 결과를 확인할 수 없습니다. 다시 확인하세요.',
-    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': '이전 이미지 플러그인이 감지되었습니다. 플러그인 페이지에서 dsh-plugin-send-image를 제거하세요.',
     '版本更新': '버전 업데이트',
     '当前版本：${version}': '현재 버전: ${version}',
     '正在检查更新…': '업데이트 확인 중…',
@@ -642,7 +636,6 @@ const MESSAGES = {
     '需要重启 DSH 才能生效。': 'Reinicie o DSH para aplicar esta alteração.',
     '更新未完成，当前仍为 ${version}。': 'A atualização não foi concluída; ainda está em ${version}.',
     '无法确认更新结果，请再次检查。': 'Não foi possível confirmar o resultado; verifique novamente.',
-    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Plugin antigo de imagens detectado; remova dsh-plugin-send-image na página de plugins primeiro.',
     '版本更新': 'Atualização de versão',
     '当前版本：${version}': 'Versão atual: ${version}',
     '正在检查更新…': 'Verificando atualizações…',
@@ -761,7 +754,6 @@ const MESSAGES = {
     '需要重启 DSH 才能生效。': 'Redémarrez DSH pour appliquer cette modification.',
     '更新未完成，当前仍为 ${version}。': 'La mise à jour n’a pas abouti ; vous êtes toujours sur ${version}.',
     '无法确认更新结果，请再次检查。': 'Impossible de confirmer le résultat ; vérifiez à nouveau.',
-    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Ancien plugin d’images détecté ; supprimez d’abord dsh-plugin-send-image depuis la page des plugins.',
     '版本更新': 'Mise à jour de version',
     '当前版本：${version}': 'Version actuelle : ${version}',
     '正在检查更新…': 'Vérification des mises à jour…',
@@ -880,7 +872,6 @@ const MESSAGES = {
     '需要重启 DSH 才能生效。': 'DSH muss neu gestartet werden, damit die Änderung wirksam wird.',
     '更新未完成，当前仍为 ${version}。': 'Update nicht abgeschlossen; noch auf ${version}.',
     '无法确认更新结果，请再次检查。': 'Update-Ergebnis konnte nicht bestätigt werden; bitte erneut prüfen.',
-    '检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。': 'Altes Bild-Plugin erkannt; bitte zuerst dsh-plugin-send-image auf der Plugins-Seite entfernen.',
     '版本更新': 'Versionsaktualisierung',
     '当前版本：${version}': 'Aktuelle Version: ${version}',
     '正在检查更新…': 'Updates werden geprüft…',
@@ -1375,7 +1366,6 @@ function createPanel() {
       revoking: false,
       revokeError: null,
       guideOpen: false,
-      legacySendImage: false,
       update: updateBase(),
       // 界面语言：由宿主 locale 决定，宿主切换时写入这份快照以推动重渲染。
       locale: LOCALE,
@@ -1453,16 +1443,13 @@ async function checkForUpdates(panel) {
   if (before?.phase === 'checking' || before?.phase === 'updating') return
   writeStoredUpdate(null)
   panel.store.set({
-    legacySendImage: false,
     update: { ...updateBase(), phase: 'checking', currentVersion: before?.currentVersion ?? null },
   })
   try {
-    const bundles = await manager.listBundles({ names: [PACKAGE_NAME, LEGACY_SEND_IMAGE] })
+    const bundles = await manager.listBundles({ names: [PACKAGE_NAME] })
     if (!bundles?.ok) throw new Error(bundles?.error?.message ?? T('无法检查更新：${message}', { message: '' }))
     const list = Array.isArray(bundles.value) ? bundles.value : []
     const own = list.find((item) => item?.name === PACKAGE_NAME)
-    const legacy = list.find((item) => item?.name === LEGACY_SEND_IMAGE)
-    panel.store.set({ legacySendImage: Boolean(legacy?.installed) })
     if (!own) {
       panel.store.set({
         update: { ...updateBase(), phase: 'error', message: T('找不到连接器插件记录。') },
@@ -1685,15 +1672,8 @@ function wireUpdate(panel, ctx) {
 function updateSection(React, ui, state, controller) {
   const update = state.update
   const children = []
-  if (state.legacySendImage) {
-    children.push(React.createElement('div', {
-      className: 'dsh-mobile-link-note dsh-mobile-link-error', key: 'legacy',
-    }, T('检测到旧发图插件，请先在插件页移除 dsh-plugin-send-image。')))
-  }
   if (!update || update.phase === 'idle') {
-    return children.length
-      ? React.createElement('div', { className: 'dsh-mobile-link-section' }, children)
-      : null
+    return null
   }
   children.push(React.createElement('div', {
     className: 'dsh-mobile-link-section-title', key: 'title',

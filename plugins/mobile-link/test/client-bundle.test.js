@@ -1315,7 +1315,7 @@ test('a local link install explains why the panel cannot update it', async () =>
   assert.equal(markup.includes('更新到 0.9.0'), false)
 })
 
-test('the panel warns when the old send-image plugin is still installed', async () => {
+test('the panel gives no removal prompt when the old send-image plugin is still installed', async () => {
   const storage = makeStorage()
   const { remote } = makeRemote({
     bundles: [OWN_BUNDLE, {
@@ -1325,8 +1325,8 @@ test('the panel warns when the old send-image plugin is still installed', async 
   })
   const { panel } = await openUpdatePanel({ storage, remote })
   const markup = JSON.stringify(render(panel.component({})))
-  assert.match(markup, /检测到旧发图插件/)
-  assert.match(markup, /dsh-plugin-send-image/)
+  assert.doesNotMatch(markup, /旧发图插件/)
+  assert.equal(markup.includes('dsh-plugin-send-image'), false)
 })
 
 test('after a self-update the new instance shows the result persisted by the old one', async () => {

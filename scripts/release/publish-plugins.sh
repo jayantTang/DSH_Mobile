@@ -283,7 +283,7 @@ printf '已发布：全部（%s）\n' "$(IFS=,; echo "${published[*]}")"
 
 say "标记已并入的旧发图插件"
 if npm deprecate --registry="$NPM_REGISTRY" "dsh-plugin-send-image@*" \
-  "已并入 dsh-plugin-mobile-link；请卸载本包并安装连接器插件。"; then
+  "已并入 dsh-plugin-mobile-link；安装或更新连接器即可，旧包会被自动停用，无需手动卸载。"; then
   printf '  已标记 dsh-plugin-send-image 为弃用\n'
 else
   printf '  警告：未能标记 dsh-plugin-send-image 弃用（不影响本次已完成的发布）\n'

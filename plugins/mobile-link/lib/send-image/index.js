@@ -440,36 +440,68 @@ function registerTool(ctx, logger) {
  * 缺任一服务时只让对应能力亮不起来，不拖垮移动连接链路。路由的 disposer 交给 `scope.effect`，
  * 连接器被禁用时路由随之撤销。
  */
-export function registerSendImage(ctx, logger = ctx.logger ?? console) {
+export function createSendImageRegistration(ctx, logger = ctx.logger ?? console) {
+  let toolScope
+  let screenshotScope
+  let toolRegistered = false
+  let screenshotRegistered = false
+
+  const attemptTool = () => {
+    if (toolRegistered || !toolScope) return
+    try {
+      registerTool(toolScope, logger)
+      toolRegistered = true
+    } catch (error) {
+      logger.warn?.(`mobile-link: send_image tool unavailable: ${error instanceof Error ? error.message : error}`)
+    }
+  }
+  const attemptScreenshot = () => {
+    if (screenshotRegistered || !screenshotScope) return
+    try {
+      const dispose = registerScreenshotRoute(screenshotScope, { logger })
+      screenshotRegistered = true
+      screenshotScope.effect?.(() => () => {
+        try {
+          dispose()
+        } catch {
+          /* route table already torn down */
+        }
+      }, 'mobile-link: send-image screenshot route')
+    } catch (error) {
+      logger.warn?.(`mobile-link: screenshot route unavailable: ${error instanceof Error ? error.message : error}`)
+    }
+  }
+  const register = () => {
+    attemptTool()
+    attemptScreenshot()
+  }
+
   try {
     ctx.inject?.(['tools', 'attachments'], (scope) => {
-      try {
-        registerTool(scope, logger)
-      } catch (error) {
-        logger.warn?.(`mobile-link: send_image tool unavailable: ${error instanceof Error ? error.message : error}`)
-      }
+      toolScope = scope
+      attemptTool()
     })
   } catch (error) {
     logger.warn?.(`mobile-link: send_image injection unavailable: ${error instanceof Error ? error.message : error}`)
   }
   try {
     ctx.inject?.(['webServer', 'connection'], (scope) => {
-      try {
-        const dispose = registerScreenshotRoute(scope, { logger })
-        scope.effect?.(() => () => {
-          try {
-            dispose()
-          } catch {
-            /* route table already torn down */
-          }
-        }, 'mobile-link: send-image screenshot route')
-      } catch (error) {
-        logger.warn?.(`mobile-link: screenshot route unavailable: ${error instanceof Error ? error.message : error}`)
-      }
+      screenshotScope = scope
+      attemptScreenshot()
     })
   } catch (error) {
     logger.warn?.(`mobile-link: screenshot route injection unavailable: ${error instanceof Error ? error.message : error}`)
   }
+  return {
+    register,
+    status: () => ({ toolRegistered, screenshotRegistered }),
+  }
+}
+
+export function registerSendImage(ctx, logger = ctx.logger ?? console) {
+  const registration = createSendImageRegistration(ctx, logger)
+  registration.register()
+  return registration
 }
 
 export { name, scriptPath }

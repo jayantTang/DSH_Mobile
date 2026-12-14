@@ -34,7 +34,7 @@ import { registerMobileLinkRoutes } from './routes.js'
 import { createHistoryService } from './history.js'
 import { ImageVariants } from './image-variants.js'
 import { hostServiceResolver } from './host-endpoint.js'
-import { registerSendImage } from './send-image/index.js'
+import { createSendImageRegistration } from './send-image/index.js'
 
 /** Cordis function-plugin name (the loader row id is separate). */
 export const name = 'mobile-link'
@@ -285,6 +285,42 @@ function wireSessionScope(ctx, agent, logger) {
 }
 
 /**
+ * 旧发图插件已经并入连接器。它无论在不在 profile 里都不能再参与注册：
+ * 由宿主插件管理器自动停用旧 bundle，停用后重试自带发图注册。
+ * 旧宿主没有插件管理器或停用失败时，仍保留自带注册的既有结果，不要求用户手动处理。
+ */
+function retireLegacySendImage(ctx, logger, retry) {
+  try {
+    ctx.inject?.(['pluginManager'], (scope) => {
+      const manager = scope.pluginManager
+      if (!manager || typeof manager.listBundles !== 'function' || typeof manager.setBundleEnabled !== 'function') {
+        retry()
+        return
+      }
+      void (async () => {
+        try {
+          const bundles = await manager.listBundles({ names: ['dsh-plugin-send-image'] })
+          const legacy = Array.isArray(bundles)
+            ? bundles.find((item) => item?.name === 'dsh-plugin-send-image')
+            : undefined
+          if (legacy && legacy.enabled !== false) {
+            const result = await manager.setBundleEnabled('dsh-plugin-send-image', false)
+            logger.info?.(`mobile-link: disabled legacy send-image plugin (${result?.application ?? 'unknown'})`)
+          }
+        } catch (error) {
+          logger.warn?.(`mobile-link: legacy send-image plugin not disabled: ${error instanceof Error ? error.message : error}`)
+        } finally {
+          retry()
+        }
+      })()
+    })
+  } catch (error) {
+    logger.warn?.(`mobile-link: legacy send-image cleanup unavailable: ${error instanceof Error ? error.message : error}`)
+    retry()
+  }
+}
+
+/**
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {Record<string, unknown>} rawConfig
  */
@@ -302,7 +338,9 @@ export function apply(ctx, rawConfig) {
   wireJobsServices(ctx, agent, logger)
   wireSessionScope(ctx, agent, logger)
   wireImageVariants(ctx, agent, logger)
-  registerSendImage(ctx, logger)
+  const sendImage = createSendImageRegistration(ctx, logger)
+  sendImage.register()
+  retireLegacySendImage(ctx, logger, sendImage.register)
   logger.info?.(`mobile-link: ready (relay ${config.relayUrl})`)
 }
 

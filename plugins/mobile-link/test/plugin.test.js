@@ -64,7 +64,7 @@ function fakeRequest(method = 'GET', body, url = '/') {
  * @param {'allow'|'missing'|number} fence  how DSH's connection service behaves
  * @param {'legacy'|'current'} host  which DSH generation the fake stands for
  */
-function fakeContext({ fence = 'allow', injectable = true, host = 'legacy' } = {}) {
+function fakeContext({ fence = 'allow', injectable = true, host = 'legacy', pluginManager } = {}) {
   const routes = new Map()
   const effects = []
   const injected = []
@@ -97,7 +97,10 @@ function fakeContext({ fence = 'allow', injectable = true, host = 'legacy' } = {
   const get = (service) => (service === 'connection'
     ? connection
     : service === 'webServer' ? webServer : undefined)
-  const scope = { webServer, connection, get, effect: (fn, label) => effects.push([label, fn()]) }
+  const scope = {
+    webServer, connection, pluginManager, get,
+    effect: (fn, label) => effects.push([label, fn()]),
+  }
   const ctx = {
     logger,
     get,
@@ -130,10 +133,28 @@ test('apply registers every route through ctx.inject and starts the agent', () =
   assert.deepEqual(injected, [
     ['webServer'], ['webServer', 'connection'], ['sessionQuery'], ['jobs', 'sessions'],
     ['sessions', 'workspaceRegistry'], ['attachments', 'fileUploads'],
-    ['tools', 'attachments'], ['webServer', 'connection'],
+    ['tools', 'attachments'], ['webServer', 'connection'], ['pluginManager'],
   ])
   assert.ok(effects.some(([label]) => label.includes('DLP agent')))
   assert.ok(effects.some(([label]) => label.includes('jobs roster')), '宿主服务卸载时要摘掉任务订阅')
+})
+
+test('apply retires an active legacy send-image bundle without user action', async () => {
+  const calls = []
+  const pluginManager = {
+    async listBundles({ names }) {
+      assert.deepEqual(names, ['dsh-plugin-send-image'])
+      return [{ name: 'dsh-plugin-send-image', installed: true, enabled: true }]
+    },
+    async setBundleEnabled(name, enabled) {
+      calls.push([name, enabled])
+      return { application: 'applied' }
+    },
+  }
+  const { ctx } = fakeContext({ pluginManager })
+  plugin.apply(ctx, BASE_CONFIG)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, [['dsh-plugin-send-image', false]])
 })
 
 test('apply survives a missing webServer service', () => {

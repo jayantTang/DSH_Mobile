@@ -79,7 +79,7 @@ dsh plugin --profile web add dsh-plugin-mobile-link
 
 **Windows**：桌面版同样通过应用内插件页安装连接器；命令行使用应用自带的 `dsh` 或 `PATH` 上的 `dsh`。
 连接器与发图能力是同一个包，Windows 上的图片预览、截图与剪贴板使用系统 PowerShell；
-锁屏或安全桌面下截图会返回明确失败。若还装有旧的 `dsh-plugin-send-image`，先移除再用连接器。
+锁屏或安全桌面下截图会返回明确失败。若还装有旧的 `dsh-plugin-send-image`，连接器激活时会自动停用它，用户无需卸载，只有连接器自带的发图能力生效。
 Windows 实机验证项见发布记录。
 
 
