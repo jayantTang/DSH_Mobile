@@ -894,7 +894,8 @@ const CODE_TTL_MS = 10 * 60 * 1000
 const COPIED_MS = 2000
 /** 版式。颜色与圆角取官方 token 并带兜底值：插件可能装在没有这些变量的宿主上。 */
 const CSS = [
-  '.dsh-mobile-link-entry{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;font-size:13px}',
+  // 官方 Button 的 `.button` 也是单类选择器且样式后写；重复类名提高优先级，否则宿主会把入口居中。
+  '.dsh-mobile-link-entry.dsh-mobile-link-entry{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;font-size:13px}',
   '.dsh-mobile-link-entry-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.dsh-mobile-link-dialog{width:min(420px,94vw);max-height:calc(100dvh - 2 * max(24px,var(--dsh-frame-overlay-top,24px)))}',
   '.dsh-mobile-link-content{flex:1 1 auto;min-height:0}',
