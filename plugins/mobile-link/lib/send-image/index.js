@@ -361,7 +361,7 @@ export function renderResult(value) {
  *
  * 拆出来是为了让 `apply` 只剩"挂哪些入口"，也为了测试能不经过注册表直接跑这一条路径。
  */
-async function executeSendImage(ctx, args) {
+async function executeSendImage(ctx, args, logger) {
   const source = resolveSource(args)
   if (!source.ok) return source
 
@@ -401,7 +401,7 @@ async function executeSendImage(ctx, args) {
       attachments: ctx.attachments,
       prepared,
       caption: args?.caption,
-      logger: ctx.logger,
+      logger: ctx.logger ?? logger,
     })
   } finally {
     discardPrepared(prepared)
@@ -427,7 +427,9 @@ function registerTool(ctx, logger) {
         return parts
       },
     },
-    execute: (args) => executeSendImage({ ...ctx, logger: ctx.logger ?? logger }, args),
+    // 不能把注入作用域展开成普通对象：0.3 起宿主把服务挂在作用域原型上，展开后
+    // `attachments` 会丢失（send_image 报 “reading 'saveImage'”）。把 scope 原样传进去。
+    execute: (args) => executeSendImage(ctx, args, logger),
   })
 }
 
