@@ -85,3 +85,14 @@ As described in `relay.md` §10: unsolicited `event` frames until the
 device opens `$events`, then `item` frames on that stream id, with the cached
 `ready` item replayed as the first item so the device always learns its
 `clientId`.
+
+## 7b. 事件回答必须和事件流属于同一认证 Peer（DSH 0.3）
+
+DSH 0.3 把 `clientId` 绑在打开 `$events` 的认证 Peer 上。`$events/result` 必须由同一 Peer 提交，
+否则宿主返回 `gateway/interactions-forbidden`（`Remote event result belongs to another Peer`），
+用户已经选择的问题在宿主侧仍保持等待。0.3 的 `<base>/?token=…` 每调用一次就签发一个新的浏览器
+登录 Peer，因此连接器遵守以下三条：
+
+- mux 存活且端点地址未变时，`refresh()` 复用当前 cookie，不再重新登录；
+- 强制登录换了 cookie 时，关闭旧 mux，让各设备重开 `$events` 时用新 Peer 重建；
+- 打开 mux 时若有认证刷新尚未完成，先等它结束；凭据中途改变则关闭本次连接并重试。

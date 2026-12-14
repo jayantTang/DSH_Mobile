@@ -184,6 +184,7 @@ export class DshClient extends EventEmitter {
     this.mux = undefined
     this.muxOpening = undefined
     this.muxReady = false
+    this.refreshing = undefined
     this.pendingOpens = []
     this.lastError = undefined
     /** Failure classification for the status payload; see contracts/status-endpoint.md §3. */
@@ -212,16 +213,49 @@ export class DshClient extends EventEmitter {
    * the built-in default, while an older source is still used if the new one
    * turns out not to work (constitution §IV).
    */
-  async refresh({ force = false } = {}) {
+  refresh({ force = false } = {}) {
+    if (this.refreshing) {
+      if (!force) return this.refreshing
+      // A forced re-auth waits for the current exchange rather than starting
+      // a second login alongside it. Two logins in flight would rotate the
+      // Peer again and leave whichever mux/event stream opened in between
+      // bound to the wrong credential.
+      return this.refreshing.catch(() => {}).then(() => this.refresh({ force: true }))
+    }
+    const run = this.#refresh(force)
+    this.refreshing = run
+    const clear = () => {
+      if (this.refreshing === run) this.refreshing = undefined
+    }
+    run.then(clear, clear)
+    return run
+  }
+
+  async #refresh(force) {
     const candidates = discoverCandidates({ explicitUrl: this.explicitUrl, hostService: this.hostService, env: this.env })
+    const previousCookie = this.cookie
+    const previousBase = this.endpoint?.base
     let lastError
     let attemptedWithToken
     for (const candidate of candidates) {
+      // DSH 0.3 binds an `$events` stream (and its clientId) to the Peer that
+      // authenticated the WebSocket. The launch-token exchange creates a new
+      // Peer each time it runs, so re-running it while the mux is alive makes
+      // every answer arrive from a different Peer and the host rejects it.
+      // Keep the existing credential whenever the endpoint and mux are alive.
+      if (!force && this.cookie && this.endpoint?.base === candidate.base && this.#muxLive()) {
+        this.endpoint = candidate
+        this.errorKind = undefined
+        return this.endpoint
+      }
       if (force || !this.endpoint || this.endpoint.base !== candidate.base) this.cookie = ''
       this.endpoint = candidate
       try {
         await this.authenticate()
         this.errorKind = undefined
+        if (this.#muxLive() && (this.cookie !== previousCookie || this.endpoint.base !== previousBase)) {
+          this.#invalidateMux('DSH credential changed')
+        }
         return this.endpoint
       } catch (error) {
         lastError = error
@@ -258,6 +292,7 @@ export class DshClient extends EventEmitter {
   }
 
   async ensure() {
+    if (this.refreshing) await this.refreshing
     if (!this.endpoint || !this.cookie) await this.refresh()
     return this.endpoint
   }
@@ -303,19 +338,32 @@ export class DshClient extends EventEmitter {
     if (this.muxReady && this.mux && !this.mux.closed) return this.mux
     if (this.muxOpening) return this.muxOpening
     this.muxOpening = (async () => {
-      await this.ensure()
-      const handle = await this.connectImpl(`${this.endpoint.wsBase}${MUX_PATH}`, {
-        headers: { cookie: this.cookie },
-        timeoutMs: 20000,
-      })
-      this.mux = handle
-      this.muxReady = true
-      handle.onMessage((text) => this.#onMuxMessage(text))
-      handle.onClose((code, reason) => this.#onMuxDown(`closed (${code ?? '?'} ${reason ?? ''})`))
-      handle.onError((error) => this.logger.debug?.(`mobile-link: mux socket error: ${error?.message ?? error}`))
-      for (const frame of this.pendingOpens.splice(0)) handle.send(frame)
-      this.logger.debug?.('mobile-link: DSH mux socket open')
-      return handle
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await this.ensure()
+        const cookie = this.cookie
+        const handle = await this.connectImpl(`${this.endpoint.wsBase}${MUX_PATH}`, {
+          headers: { cookie },
+          timeoutMs: 20000,
+        })
+        if (cookie !== this.cookie) {
+          try {
+            handle.close(4001, 'DSH credential changed')
+          } catch {
+            /* the credential changed before this socket became usable */
+          }
+          if (attempt === 0) continue
+          throw new Error('DSH credential changed while opening the mux socket')
+        }
+        this.mux = handle
+        this.muxReady = true
+        handle.onMessage((text) => this.#onMuxMessage(text))
+        handle.onClose((code, reason) => this.#onMuxDown(`closed (${code ?? '?'} ${reason ?? ''})`))
+        handle.onError((error) => this.logger.debug?.(`mobile-link: mux socket error: ${error?.message ?? error}`))
+        for (const frame of this.pendingOpens.splice(0)) handle.send(frame)
+        this.logger.debug?.('mobile-link: DSH mux socket open')
+        return handle
+      }
+      throw new Error('DSH credential changed while opening the mux socket')
     })()
     try {
       return await this.muxOpening
@@ -347,6 +395,23 @@ export class DshClient extends EventEmitter {
     this.muxReady = false
     this.mux = undefined
     this.logger.debug?.(`mobile-link: DSH mux socket down: ${reason}`)
+    this.emit('mux-down', reason)
+  }
+
+  #muxLive() {
+    return Boolean(this.muxReady && this.mux && !this.mux.closed)
+  }
+
+  #invalidateMux(reason) {
+    const handle = this.mux
+    this.muxReady = false
+    this.mux = undefined
+    if (handle === undefined) return
+    try {
+      handle.close(4001, reason)
+    } catch {
+      /* already closed */
+    }
     this.emit('mux-down', reason)
   }
 

@@ -159,3 +159,96 @@ test('outside a host (no resolver) the older sources still work exactly as befor
   assert.equal(endpoint.source, 'DSH_WEB_URL')
   assert.equal(endpoint.port, 52430)
 })
+
+test('refresh keeps the current auth cookie while its mux is alive', async () => {
+  let auths = 0
+  const client = new DshClient({
+    logger: { debug() {}, warn() {} },
+    env: {},
+    explicitUrl: 'http://127.0.0.1:9/?token=good',
+    fetchImpl: async () => {
+      auths += 1
+      return new Response('', {
+        status: 303,
+        headers: { 'set-cookie': 'dsh-auth-new=v1; Path=/; HttpOnly' },
+      })
+    },
+  })
+  client.endpoint = {
+    base: 'http://127.0.0.1:9', wsBase: 'ws://127.0.0.1:9', port: 9, token: 'good', source: 'config',
+  }
+  client.cookie = 'dsh-auth-old=v1'
+  client.mux = { closed: false, close() {} }
+  client.muxReady = true
+
+  const endpoint = await client.refresh()
+  assert.equal(auths, 0, 'mux 还活着时刷新地址不能重新登录，否则会换掉事件流的 Peer')
+  assert.equal(client.cookie, 'dsh-auth-old=v1')
+  assert.equal(endpoint.base, 'http://127.0.0.1:9')
+})
+
+test('a forced login that changes the cookie rebuilds the mux under the new Peer', async () => {
+  let closes = 0
+  let downs = 0
+  const client = new DshClient({
+    logger: { debug() {}, warn() {} },
+    env: {},
+    explicitUrl: 'http://127.0.0.1:9/?token=good',
+    fetchImpl: async () => new Response('', {
+      status: 303,
+      headers: { 'set-cookie': 'dsh-auth-new=v1; Path=/; HttpOnly' },
+    }),
+  })
+  client.endpoint = {
+    base: 'http://127.0.0.1:9', wsBase: 'ws://127.0.0.1:9', port: 9, token: 'good', source: 'config',
+  }
+  client.cookie = 'dsh-auth-old=v1'
+  client.mux = { closed: false, close() { closes += 1; this.closed = true } }
+  client.muxReady = true
+  client.on('mux-down', () => { downs += 1 })
+
+  await client.refresh({ force: true })
+  assert.equal(client.cookie, 'dsh-auth-new=v1')
+  assert.equal(closes, 1)
+  assert.equal(downs, 1, '换了 Peer 必须让事件流重建，不能继续用旧事件流')
+  assert.equal(client.mux, undefined)
+})
+
+test('opening the mux waits for an in-flight login to settle', async () => {
+  let releaseAuth
+  const gate = new Promise((resolve) => { releaseAuth = resolve })
+  let seenCookie
+  const client = new DshClient({
+    logger: { debug() {}, warn() {} },
+    env: {},
+    explicitUrl: 'http://127.0.0.1:9/?token=good',
+    fetchImpl: async () => {
+      await gate
+      return new Response('', {
+        status: 303,
+        headers: { 'set-cookie': 'dsh-auth-new=v1; Path=/; HttpOnly' },
+      })
+    },
+    connectImpl: async (_url, options) => {
+      seenCookie = options.headers.cookie
+      return {
+        closed: false,
+        close() {},
+        onMessage() {},
+        onClose() {},
+        onError() {},
+        send() {},
+      }
+    },
+  })
+  client.endpoint = {
+    base: 'http://127.0.0.1:9', wsBase: 'ws://127.0.0.1:9', port: 9, token: 'good', source: 'config',
+  }
+  client.cookie = 'dsh-auth-old=v1'
+
+  const refresh = client.refresh({ force: true })
+  const mux = client.ensureMux()
+  releaseAuth()
+  await Promise.all([refresh, mux])
+  assert.equal(seenCookie, 'dsh-auth-new=v1')
+})
