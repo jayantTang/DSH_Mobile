@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { registerScreenshotRoute, SCREENSHOT_ROUTE } from '../lib/screenshot-route.js'
 
 /** 路由注册的桩：记下落表项，返回 disposer。 */
-function makeScope({ rejection, missingFence = false } = {}) {
+function makeScope({ rejection, missingFence = false, host = 'legacy' } = {}) {
   const routes = []
   const scope = {
     webServer: {
@@ -16,7 +16,13 @@ function makeScope({ rejection, missingFence = false } = {}) {
       },
     },
   }
-  if (!missingFence) scope.connection = { requestRejection: () => rejection }
+  if (host === 'current') {
+    // 0.3.0 的 connection 仍在，但 requestRejection 已移除；路由改由 webServer 准入。
+    scope.webServer.authPolicy = () => 'required'
+    scope.connection = {}
+  } else if (!missingFence) {
+    scope.connection = { requestRejection: () => rejection }
+  }
   return { scope, routes }
 }
 
@@ -99,6 +105,21 @@ test('a missing fence service fails closed', async () => {
   await routes[0].handler(makeReq('s1'), res)
   assert.equal(captured, 0)
   assert.equal(res.statusCode, 403)
+})
+
+test('0.3.0 hosts declare auth required and rely on webServer admission', async () => {
+  const { scope, routes } = makeScope({ host: 'current' })
+  assert.equal(routes.length, 0)
+  let captured = 0
+  registerScreenshotRoute(scope, {
+    logger: { warn() {} },
+    captureFn: async () => { captured += 1; return { kind: 'cancelled' } },
+  })
+  assert.equal(routes[0].auth, 'required')
+  const res = makeRes()
+  await routes[0].handler(makeReq('s1'), res)
+  assert.equal(captured, 1, '宿主已准入，handler 不能再按已移除的围栏判 403')
+  assert.equal(res.statusCode, 200)
 })
 
 test('a PNG capture comes back as image/png bytes', async () => {

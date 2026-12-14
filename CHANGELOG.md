@@ -4,6 +4,16 @@
 [语义化版本](https://semver.org/lang/zh-CN/)。三处部署（App / 连接器 / 中转）的组合见
 [`docs/VERSIONING.md`](docs/VERSIONING.md)。
 
+## 连接器 0.8.3 — 2026-12-14（DSH 宿主升级适配：新旧两代宿主）
+
+- 取本机带凭据地址改为按宿主接口能力分两代：旧宿主继续用 `connection.authenticatedUrl`；DSH 0.2.3-alpha.1 起从 `webserver/entry-url` 收集。DSH 0.3.0-rc.2 上连接器重新取得本机地址并转发会话，手机恢复连接；此前连接器停在 `no DSH launch token found`。
+- 配对码、登记、设备列表与撤销路由在旧宿主沿用 `connection.requestRejection`；新宿主显式声明 `auth: 'required'`，由宿主 `webServer` 准入，不再因旧围栏被移除而一律 403。
+- 新宿主下连接器源码热更后在同一进程重新查询入口地址，不需要重启宿主。
+
+## send-image 0.2.3 — 2026-12-14（DSH 0.3.0 宿主截图路由鉴权）
+
+- 截图路由在旧宿主沿用 `connection.requestRejection`；新宿主显式声明 `auth: 'required'` 由 `webServer` 准入。DSH 0.3.0 宿主上截图不再因旧围栏被移除而返回 403。
+
 ## 连接器 0.8.2 — 2026-11-17（旧连接器兼容：能力位与保留方法兜底）
 
 - 握手新增能力位 `image-variants`：声明它即表示 `_link/imageCommit` 与 `_link/imageOriginal*` 可用。手机按这条能力决定发图走变体还是内联预览，不再靠调用失败来猜。

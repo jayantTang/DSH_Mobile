@@ -6,8 +6,9 @@
  *   没有会话  → `200 application/json { kind: 'no-session', message }`
  *   其它      → `200 application/json { kind, message? }`（客户端按 kind 决定静默还是提示）
  *
- * 鉴权沿用 DSH 自己的请求围栏（`connection.requestRejection`：Host/Origin 校验 + 浏览器认证）。
- * 围栏服务缺失时**失败关闭**：这条路由会真的去截用户的屏幕，不能在拿不到围栏时放行。
+ * 鉴权沿用 DSH 自己的请求围栏：旧宿主用 `connection.requestRejection` 做 Host/Origin 校验与
+ * 浏览器认证；新宿主由 `webServer` 按路由声明的 `auth: 'required'` 准入。两种围栏都缺失时
+ * **失败关闭**：这条路由会真的去截用户的屏幕，不能在拿不到围栏时放行。
  *
  * 生命期：`registerScreenshotRoute` 返回 disposer，调用方（`lib/index.js` 的 `apply`）用
  * `scope.effect` 托管——插件被禁用时路由随之撤销，不留悬空入口。
@@ -51,10 +52,13 @@ function makeGuard(ctx, logger) {
   // 都判成"围栏不可用"而 403。
   const connectionOf = () => ctx.connection
     ?? (typeof ctx.get === 'function' ? ctx.get('connection') : undefined)
+  // 新宿主的 webServer 在调用 handler 之前已按路由的 auth 策略完成准入。
+  const hostEnforcesRouteAuth = typeof ctx.webServer?.authPolicy === 'function'
 
   return function guard(req, res) {
     const connection = connectionOf()
     if (typeof connection?.requestRejection !== 'function') {
+      if (hostEnforcesRouteAuth) return false
       sendJson(res, 403, { kind: 'failed', message: 'DSH 的连接服务不可用，拒绝这次截屏请求' })
       return true
     }
@@ -136,6 +140,7 @@ export function registerScreenshotRoute(ctx, { logger, captureFn = capture } = {
   return ctx.webServer.register({
     kind: 'exact',
     path: SCREENSHOT_ROUTE,
+    auth: 'required',
     handler: (req, res) => handleScreenshot(req, res, { guard, captureFn, logger }),
   })
 }

@@ -62,8 +62,9 @@ function fakeRequest(method = 'GET', body, url = '/') {
 
 /**
  * @param {'allow'|'missing'|number} fence  how DSH's connection service behaves
+ * @param {'legacy'|'current'} host  which DSH generation the fake stands for
  */
-function fakeContext({ fence = 'allow', injectable = true } = {}) {
+function fakeContext({ fence = 'allow', injectable = true, host = 'legacy' } = {}) {
   const routes = new Map()
   const effects = []
   const injected = []
@@ -75,9 +76,15 @@ function fakeContext({ fence = 'allow', injectable = true } = {}) {
       return () => routes.delete(route.path)
     },
   }
-  const connection = fence === 'missing'
-    ? undefined
-    : {
+  if (host === 'current') webServer.authPolicy = () => 'required'
+  let connection
+  if (host === 'current') {
+    // 0.2.3-alpha.1 起 connection 仍在，但 authenticatedUrl 与 requestRejection 已移除。
+    connection = {}
+  } else if (fence === 'missing') {
+    connection = undefined
+  } else {
+    connection = {
       // DSH 的真实契约：拒绝时给状态码，**放行时给 undefined**
       // （`Connection.requestRejection` 的实现就是 `isAuthenticated ? undefined : 401`）。
       // 夹具必须照抄这一点——用 null 表示放行曾把一个真 bug 藏了起来：
@@ -86,6 +93,7 @@ function fakeContext({ fence = 'allow', injectable = true } = {}) {
       requestRejection: () => (fence === 'allow' ? undefined : fence),
       authenticatedUrl: (base) => `${base}/?token=test-token`,
     }
+  }
   const get = (service) => (service === 'connection'
     ? connection
     : service === 'webServer' ? webServer : undefined)
@@ -178,6 +186,25 @@ test('POST /mobile-link/pair-code refuses to mint without the fence service', as
   await routes.get('/mobile-link/pair-code').handler(fakeRequest('POST', {}), res)
   assert.equal(res.statusCode, 403)
   assert.match(res.body, /connection service is unavailable/)
+})
+
+test('0.3.0 hosts replace the removed fence with webServer auth policy', async () => {
+  const { ctx, routes } = fakeContext({ host: 'current' })
+  plugin.apply(ctx, BASE_CONFIG)
+  for (const route of routes.values()) {
+    assert.equal(route.auth, 'required', `${route.path} 必须声明受保护`)
+  }
+
+  const status = fakeResponse()
+  await routes.get('/mobile-link/status').handler(fakeRequest('GET'), status)
+  assert.equal(status.statusCode, 200)
+  assert.equal(JSON.parse(status.body).ok, true)
+
+  // webServer 已完成准入；handler 不能再按已移除的 requestRejection 判 403。
+  const pair = fakeResponse()
+  await routes.get('/mobile-link/pair-code').handler(fakeRequest('POST', {}), pair)
+  assert.equal(pair.statusCode, 502, '围栏通过后应走到取码，由不可达的中继报 502')
+  assert.doesNotMatch(pair.body, /connection service is unavailable/)
 })
 
 test('POST /mobile-link/pair-code reports an unreachable relay without throwing', async () => {

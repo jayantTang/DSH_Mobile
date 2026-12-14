@@ -1,6 +1,6 @@
 # Connector NOTES — decisions the spec did not pin down
 
-> 面向：实现者 · 状态：stable · 最近核对：2026-09-20
+> 面向：实现者 · 状态：stable · 最近核对：2026-12-14
 
 Protocol-level findings (including the stale `session/follow` example and the
 unnecessary `--trusted-host` requirement) are in
@@ -20,14 +20,13 @@ ctx.inject(['webServer'], (scope) => registerMobileLinkRoutes(scope, …))
 
 so the link starts regardless and only the routes depend on `webServer`.
 
-## 2. The request fence fails closed for `/pair-code`
+## 2. Protected routes use whichever host fence exists
 
-`GET /mobile-link/status` is diagnostic and stays readable: if the `connection`
-service is missing it still answers.
-`POST /mobile-link/pair-code` mints a credential, so when the `connection`
-service cannot be reached it answers `403` instead of allowing the request.
-No extra per-process header token is used, because DSH's own fence already
-authenticates the browser session.
+DSH 0.2.2-rc.5 及更早的宿主由 `connection.requestRejection` 做 Host/Origin 检查与浏览器认证，
+路由在 handler 内调用它；0.2.3-alpha.1 起该接口移除，路由显式声明 `auth: 'required'`，
+由 `webServer` 在进入 handler 之前准入。两条围栏都不存在的宿主上，会签发或撤销凭据的路由
+失败关闭返回 403；`GET /mobile-link/status` 作为诊断入口仍可读。新宿主下不再用
+`requestRejection` 的缺失判断围栏不存在，否则已认证请求也会被一律 403。
 
 ## 3. WebSocket client implementation
 

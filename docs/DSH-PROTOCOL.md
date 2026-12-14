@@ -26,6 +26,11 @@ The connector learns the local endpoint **inside the host process** (`ctx.inject
 'connection'])` → `connection.authenticatedUrl(...)`), because the launch token only ever exists in
 that process's memory. For tools that run *outside* it, the connector writes a JSON handoff file:
 
+> **DSH 0.3.0 起**：`connection.authenticatedUrl` 与 `connection.requestRejection` 已移除。
+> 带启动令牌的地址改由 Token 插件通过 `webserver/entry-url` 事件贡献，连接器按接口是否存在
+> 选择新旧两条路径（`plugins/mobile-link/lib/host-endpoint.js`）；受保护路由在旧宿主沿用请求
+> 围栏，在新宿主由 `webServer` 的 `auth` 策略准入。
+
 ```jsonc
 // ~/.dsh/mobile-link/endpoint.json   (mode 0600)
 {

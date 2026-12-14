@@ -33,6 +33,7 @@ import { MobileLinkAgent } from './link.js'
 import { registerMobileLinkRoutes } from './routes.js'
 import { createHistoryService } from './history.js'
 import { ImageVariants } from './image-variants.js'
+import { hostServiceResolver } from './host-endpoint.js'
 
 /** Cordis function-plugin name (the loader row id is separate). */
 export const name = 'mobile-link'
@@ -178,11 +179,20 @@ function registerRoutes(ctx, agent, logger, config, history) {
  * 必须声明注入（`ctx.inject(['webServer','connection'])`）——`ctx.get('connection')` 在插件
  * 作用域里取不到，官方桌面版与 web 版都一样（实测）。与路由分开注入：`connection` 缺失时
  * 路由照常注册，agent 也照常跑。
+ *
+ * 取法按宿主接口能力分两代（见 `host-endpoint.js`）：旧宿主用
+ * `connection.authenticatedUrl`；新宿主用 `webserver/entry-url`。两条都不存在时解析器返回
+ * `undefined`，由 DshClient 维持既有的失败分类，不使用无令牌的伪地址。
  */
 function wireEndpointResolver(ctx, agent, logger) {
   try {
     ctx.inject(['webServer', 'connection'], (scope) => {
-      agent.setHostService(() => scope.connection.authenticatedUrl(`http://127.0.0.1:${scope.webServer.port}`))
+      agent.setHostService(hostServiceResolver({
+        webServer: scope.webServer,
+        connection: scope.connection,
+        emit: typeof scope.emit === 'function' ? scope.emit.bind(scope) : undefined,
+        logger,
+      }))
       logger.info?.('mobile-link: in-process endpoint resolver ready')
     })
   } catch (error) {

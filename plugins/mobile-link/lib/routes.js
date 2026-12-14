@@ -5,10 +5,9 @@
  *   POST /mobile-link/pair-code  mint a pairing code (and its QR payload + SVG)
  *
  * All sit behind DSH's own request fence, like every other plugin route:
- * `ctx.get('connection')?.requestRejection?.(req)` performs the Host/Origin check
- * and browser authentication. `/status` stays readable when the fence service is
- * missing (it is diagnostic); the other two mint a credential, so they fail
- * closed.
+ * 旧宿主由 `connection.requestRejection(req)` 做 Host/Origin 检查与浏览器认证；
+ * 新宿主的 `webServer` 按路由的 `auth` 策略准入（路由显式声明 `auth: 'required'`）。
+ * `/status` 在两种围栏都不存在时仍可读（诊断用途）；会签发或撤销凭据的路由失败关闭。
  */
 
 import { qrSvg } from './qr.js'
@@ -46,6 +45,8 @@ export async function readJsonBody(req) {
  */
 export function makeGuard(ctx, logger) {
   const connectionOf = () => (typeof ctx.get === 'function' ? ctx.get('connection') : undefined)
+  // 新宿主的 webServer 在调用 handler 之前已按路由的 auth 策略完成准入。
+  const hostEnforcesRouteAuth = typeof ctx.webServer?.authPolicy === 'function'
   return function guard(req, res, { requireFence = false } = {}) {
     const connection = connectionOf()
     const fence = connection?.requestRejection
@@ -57,6 +58,7 @@ export function makeGuard(ctx, logger) {
     // the only thing that can tell "no fence to consult" apart from "fence says
     // yes", so that is what is checked here.
     if (typeof fence !== 'function') {
+      if (hostEnforcesRouteAuth) return false
       if (requireFence) {
         sendJson(res, 403, { ok: false, message: 'the DSH connection service is unavailable; refusing a privileged request' })
         return true
@@ -128,6 +130,7 @@ export function registerMobileLinkRoutes(ctx, { agent, logger, config = {}, hist
   disposers.push(ctx.webServer.register({
     kind: 'exact',
     path: STATUS_ROUTE,
+    auth: 'required',
     handler: async (req, res) => {
       if (guard(req, res)) return
       if (req.method !== 'GET') {
@@ -147,6 +150,7 @@ export function registerMobileLinkRoutes(ctx, { agent, logger, config = {}, hist
   disposers.push(ctx.webServer.register({
     kind: 'exact',
     path: ENROLL_ROUTE,
+    auth: 'required',
     handler: async (req, res) => {
       if (guard(req, res, { requireFence: true })) return
       if (req.method !== 'POST') {
@@ -207,6 +211,7 @@ export function registerMobileLinkRoutes(ctx, { agent, logger, config = {}, hist
   disposers.push(ctx.webServer.register({
     kind: 'exact',
     path: DEVICES_ROUTE,
+    auth: 'required',
     handler: async (req, res) => {
       if (guard(req, res, { requireFence: true })) return
       if (req.method !== 'GET') {
@@ -231,6 +236,7 @@ export function registerMobileLinkRoutes(ctx, { agent, logger, config = {}, hist
   disposers.push(ctx.webServer.register({
     kind: 'exact',
     path: REVOKE_ROUTE,
+    auth: 'required',
     handler: async (req, res) => {
       if (guard(req, res, { requireFence: true })) return
       if (req.method !== 'POST') {
@@ -266,6 +272,7 @@ export function registerMobileLinkRoutes(ctx, { agent, logger, config = {}, hist
   disposers.push(ctx.webServer.register({
     kind: 'exact',
     path: PAIR_ROUTE,
+    auth: 'required',
     handler: async (req, res) => {
       if (guard(req, res, { requireFence: true })) return
       if (req.method !== 'POST') {
@@ -303,6 +310,7 @@ export function registerMobileLinkRoutes(ctx, { agent, logger, config = {}, hist
   disposers.push(ctx.webServer.register({
     kind: 'exact',
     path: REGENERATE_ROUTE,
+    auth: 'required',
     handler: async (req, res) => {
       if (guard(req, res, { requireFence: true })) return
       if (req.method !== 'POST') {

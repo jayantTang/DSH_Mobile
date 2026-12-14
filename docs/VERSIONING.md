@@ -106,6 +106,12 @@ Web 客户端**没有注册表，用构建号 `yyyyMMdd.HHmm`（北京时间）�
    `ImageVariantSupport` 一处，版本读不出按不支持处理。连接器 0.8.2 起对未知 `_link/*`
    回 `link/unsupported`，这条兜底只覆盖 0.8.2 及以后。要求条目见
    `handbook/requirements/requirements.md` 的 IR-10。
+7. **连接器与发图插件适配 DSH 宿主接口的移除**：DSH 0.2.2-rc.5 及更早的 `connection`
+   提供 `authenticatedUrl` 与 `requestRejection`；自 0.2.3-alpha.1 起两者移除，带凭据地址改由
+   `webserver/entry-url` 收集，受保护路由改由 `webServer` 的 `auth` 策略准入。连接器与发图
+   插件按接口是否存在选择路径，不读宿主版本号；两条路径都不可用时失败关闭并给出可读原因。
+   新版本插件继续加载在旧宿主上，旧宿主不由当前宿主的接口反推。要求条目见 IR-10 的
+   SR-10.04。
 
 ### 当前的真实缺口
 
