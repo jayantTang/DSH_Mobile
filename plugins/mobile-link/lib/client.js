@@ -2523,6 +2523,7 @@ function installSendImageClient(ctx, React, primitives, ui) {
     '.dsh-send-image-button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4176e6))}',
     '.dsh-send-image-button:disabled{color:var(--dsw-alias-label-dimmed,inherit);cursor:default}',
     '.dsh-send-image-toolview{max-width:100%;overflow:hidden}',
+    '.dsh-send-image-result{max-width:100%;overflow:hidden}',
     '.dsh-send-image-tooltext{font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary,inherit);white-space:pre-wrap;overflow-wrap:anywhere}',
   ].join('')
 
@@ -2788,6 +2789,107 @@ function installSendImageClient(ctx, React, primitives, ui) {
     }
   }
 
+  /**
+   * 发图结果另起一条会话行，留在过程折叠之外；工具卡与过程区保持原样。
+   * 只看 send_image 的 tool/call 与带图 tool/result，节点数据同样从会话事件重建。
+   */
+  function registerSendImageResultRow(targetCtx, React) {
+    if (typeof targetCtx?.inject !== 'function') return
+
+    function SendImageResultView(props) {
+      const data = props?.node?.data
+      const images = Array.isArray(data?.images) ? data.images : []
+      if (images.length === 0) return null
+      const gallery = typeof props?.renderFactorySlot === 'function'
+        && typeof props?.loadImage === 'function'
+        ? props.renderFactorySlot('conversation.images.content', {
+          images, loadImage: props.loadImage, align: 'start',
+        })
+        : null
+      if (gallery) {
+        return React.createElement('div', { className: 'dsh-send-image-result' }, gallery)
+      }
+      return React.createElement('div', {
+        className: 'dsh-send-image-result dsh-send-image-tooltext',
+      }, '图片暂时无法显示')
+    }
+
+    try {
+      targetCtx.inject(['uiConversation'], (scope) => {
+        const events = scope?.uiConversation?.events
+        if (typeof events?.register !== 'function') return
+        const definition = {
+          kind: 'send-image-result',
+          target: 'chat',
+          match(event) {
+            if (event?.type === 'tool/call') {
+              if (event.data?.name !== 'send_image' || typeof event.data.callId !== 'string') return null
+              return { id: event.data.callId, role: 'start' }
+            }
+            if (event?.type === 'tool/result' && event.surfaceOp === 'append') {
+              const message = event.data?.message
+              const content = message?.content
+              if (!Array.isArray(content) || !content.some(part => part?.type === 'image')) return null
+              const callId = typeof message?.source?.callId === 'string'
+                ? message.source.callId
+                : typeof message?.toolCallId === 'string' ? message.toolCallId : undefined
+              return callId === undefined ? null : { id: callId, role: 'update' }
+            }
+            return null
+          },
+          start(_context, match) {
+            return { name: match.event.data.name, images: null, anchorSeq: undefined }
+          },
+          update(context, match) {
+            const event = match.event
+            if (context.start?.event?.data?.name !== 'send_image') return context.state
+            const content = event.data?.message?.content
+            if (!Array.isArray(content)) return context.state
+            const images = []
+            for (const part of content) {
+              if (part?.type === 'image' && typeof part.attachment?.attachmentId === 'string') {
+                images.push({ attachment: part.attachment })
+              }
+            }
+            if (images.length === 0) return context.state
+            return { ...context.state, images, anchorSeq: event.seq }
+          },
+          buildViewNode(context) {
+            const state = context.state
+            if (context.start?.event?.data?.name !== 'send_image') return null
+            if (!Array.isArray(state?.images) || state.images.length === 0) return null
+            const current = context.current?.get?.('chat')
+            if (current?.kind === 'send-image-result'
+              && current.data?.images === state.images
+              && current.anchorSeq === state.anchorSeq) return current
+            return {
+              key: context.key,
+              kind: 'send-image-result',
+              id: context.id,
+              target: 'chat',
+              anchorSeq: state.anchorSeq,
+              location: context.start?.location ?? context.matches[0]?.location ?? { kind: 'unresolved' },
+              visibility: 'visible',
+              groupTree: 'turn',
+              data: { images: state.images },
+            }
+          },
+        }
+        if (typeof scope?.effect === 'function') {
+          scope.effect(() => events.register(definition), 'send-image: result row definition')
+        } else {
+          events.register(definition)
+        }
+        scope.slots.inject('conversation.chat.node', () => scope.slots.register({
+          name: 'conversation.chat.node',
+          key: 'send-image-result',
+        }, SendImageResultView))
+      })
+    } catch (error) {
+      report(targetCtx, `发图结果行没注册上：${describe(error)}`)
+    }
+  }
+
   const state = makeState()
   state.runCapture = makeRunner(state)
   try {
@@ -2815,6 +2917,11 @@ function installSendImageClient(ctx, React, primitives, ui) {
     registerSendImageToolview(ctx)
   } catch (error) {
     report(ctx, `图片卡片没注册上：${describe(error)}`)
+  }
+  try {
+    registerSendImageResultRow(ctx, React)
+  } catch (error) {
+    report(ctx, `发图结果行没注册上：${describe(error)}`)
   }
 }
 
