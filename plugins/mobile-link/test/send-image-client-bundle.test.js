@@ -68,17 +68,23 @@ function loadBundle({ document, fetchImpl, withPrimitives = true } = {}) {
   // `Button` 是 `forwardRef(...)` 的返回值，不是函数。2026-10-17 的回归正是"替身写成函数、
   // 真身是对象"：用例全绿，而按钮实际从没走过原生路径。
   const officialButton = { $$typeof: Symbol.for('react.forward_ref'), render: () => null }
+  const officialDisclosureRow = { $$typeof: Symbol.for('react.memo'), type: 'DisclosureRow' }
+  const officialScreenshotIcon = { $$typeof: Symbol.for('react.memo'), type: 'ScreenshotIcon' }
   const api = spec.factory((name) => {
     if (name === 'react') return fakeReact
     if (name === '@deepseek-ai/dsh-client-ui-primitives') {
       if (!withPrimitives) {
         throw new Error('require("@deepseek-ai/dsh-client-ui-primitives") missed the module table')
       }
-      return { Button: officialButton }
+      return {
+        Button: officialButton,
+        DisclosureRow: officialDisclosureRow,
+        IconScreenshotOutlineRegular: officialScreenshotIcon,
+      }
     }
     assert.fail(`factory 只允许 require 平台 seed 字，实得 ${name}`)
   })
-  return { spec, api, officialButton }
+  return { spec, api, officialButton, officialDisclosureRow, officialScreenshotIcon }
 }
 
 /** 一个插件实例（fiber）的 stub：退出时按官方语义把注册与资源都收回去。 */
@@ -178,9 +184,9 @@ test('a forwardRef-shaped Button counts as the official one (the real host shape
   assert.equal(element.props.className, undefined, '原生路径不带自有 class')
 })
 
-test('send_image registers a toolview that shows the image on desktop and Web', () => {
+test('send_image registers an always-open toolview that shows the image on desktop and Web', () => {
   const { document } = makeDom()
-  const { api } = loadBundle({ document })
+  const { api, officialDisclosureRow, officialScreenshotIcon } = loadBundle({ document })
   const { ctx, state } = makeCtx()
   api.apply(ctx)
   const slot = state.slots.find((entry) => entry.spec.name === 'tool.call.toolview')
@@ -201,6 +207,10 @@ test('send_image registers a toolview that shows the image on desktop and Web', 
     },
     useDisclosure: () => ({ expanded: true, toggle() {} }),
   })
+  assert.equal(tree.type, officialDisclosureRow)
+  assert.equal(tree.props.open, true)
+  assert.equal(tree.props.expandable, false)
+  assert.equal(tree.props.icon.type, officialScreenshotIcon)
   assert.equal(factoryCall.name, 'conversation.images.content')
   assert.equal(factoryCall.props.images[0].attachment.attachmentId, 'att_1')
   assert.match(JSON.stringify(tree), /已发送/)

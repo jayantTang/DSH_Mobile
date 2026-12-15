@@ -2735,9 +2735,6 @@ function installSendImageClient(ctx, React, primitives, ui) {
   function registerSendImageToolview(targetCtx) {
     if (typeof targetCtx?.slots?.inject !== 'function') return
     function SendImageToolview(props) {
-      const disclosure = typeof props?.useDisclosure === 'function' ? props.useDisclosure() : null
-      const open = disclosure ? disclosure.expanded : true
-      const toggle = disclosure ? disclosure.toggle : () => {}
       const block = props?.block
       const content = props?.phase === 'result' && Array.isArray(block?.content) ? block.content : []
       const images = []
@@ -2773,8 +2770,12 @@ function installSendImageClient(ctx, React, primitives, ui) {
         ? (block?.isError ? '发送图片失败' : '发送图片')
         : '发送图片…'
       if (ui?.DisclosureRow) {
+        // 图片是发送结果本身：卡片常开，不再让用户为了看图再点一次。
+        const icon = ui.IconScreenshotOutlineRegular
+          ? React.createElement(ui.IconScreenshotOutlineRegular, { size: 14 })
+          : null
         return React.createElement(ui.DisclosureRow, {
-          title, open, expandable: true, onToggle: toggle,
+          icon, title, open: true, expandable: false, onToggle: () => {},
         }, children)
       }
       return React.createElement('div', { className: 'dsh-send-image-toolview' }, children)
