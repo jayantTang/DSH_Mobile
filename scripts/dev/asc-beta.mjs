@@ -48,7 +48,7 @@ const WHATS_TO_TEST = {
 
 Requires connector 0.9.0 or later. Older connectors still connect, but do not show the new update notice.`,
 }
-const WHATS_TO_TEST_BUILD = '20261215.0808'
+const WHATS_TO_TEST_BUILD = '20261215.808'
 /// 审核联系电话。Apple 要求填，且只在审核需要时使用；可以从环境变量覆盖。
 const CONTACT_PHONE_NOTE = 'ASC_CONTACT_PHONE 可覆盖（默认是个占位号，第一次提交后建议改成真号）'
 
