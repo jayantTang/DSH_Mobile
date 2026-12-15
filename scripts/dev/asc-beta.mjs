@@ -40,15 +40,19 @@ const WHATS_TO_TEST = {
   'zh-Hans': `这一版相比上一版：
 1. 发送失败的消息可以删除，重发失败时会给出错误提示。
 2. 连接器要求手机版本时，会话列表顶部显示更新提示，点按可打开 TestFlight。
+3. agent 发来的图片只在最终回复显示一次；iOS 可直接打开电脑上的本地图片。
+4. 电脑端连接器支持 DSH 0.3、Windows 发图与面板内更新，旧发图插件自动停用。
 
 需连接器升级到 0.9.0 及以上。旧连接器仍可连接，但不会显示新的更新提示。`,
   'en-US': `Compared with the previous build:
 1. Failed messages can now be deleted, and a failed resend shows an error notice.
 2. When the connector requires a newer phone build, the session list shows an update notice that opens TestFlight.
+3. Images sent by the agent now appear only once, in the final reply; iOS can open local images from your computer directly.
+4. The computer connector supports DSH 0.3 and Windows image sending, and can be updated from its panel; the old image plugin is disabled automatically.
 
 Requires connector 0.9.0 or later. Older connectors still connect, but do not show the new update notice.`,
 }
-const WHATS_TO_TEST_BUILD = '20261215.808'
+const WHATS_TO_TEST_BUILD = '20261215.2100'
 /// 审核联系电话。Apple 要求填，且只在审核需要时使用；可以从环境变量覆盖。
 const CONTACT_PHONE_NOTE = 'ASC_CONTACT_PHONE 可覆盖（默认是个占位号，第一次提交后建议改成真号）'
 
