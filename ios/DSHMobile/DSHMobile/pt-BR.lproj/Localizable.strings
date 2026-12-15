@@ -885,3 +885,9 @@
 "删除" = "Excluir";
 "手机 App 需要更新" = "O app do telefone precisa ser atualizado";
 "当前 %@，需要 %@ 或更高；点按打开 TestFlight" = "Atual %1$@; %2$@ ou superior necessário. Toque para abrir o TestFlight.";
+
+/* Local Markdown image loading through the Host file API */
+"当前会话不可用，无法读取图片" = "Nenhuma sessão ativa; não é possível ler a imagem";
+"电脑连接不可用，无法读取图片" = "O computador não está conectado; não é possível ler a imagem";
+"图片路径无效" = "O caminho da imagem é inválido";
+"无法解码电脑上的图片" = "Não foi possível decodificar a imagem no computador";
