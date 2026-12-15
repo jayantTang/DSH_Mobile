@@ -2,7 +2,7 @@
 
 > 由 `node test/coverage/check-test-coverage.mjs` 生成。✅ 精确测试；🔵 静态策略；✍️ 人工待验收；🟠 只是套件级映射，不得当作已完成。
 
-汇总：共 65 条 · ✅ verified 56 · 🔵 static 5 · ✍️ manual 0 · 🟡 partial 0 · 🟠 suite-only 4 · ❌ gap 0
+汇总：共 74 条 · ✅ verified 56 · 🔵 static 5 · ✍️ manual 0 · 🟡 partial 0 · 🟠 suite-only 13 · ❌ gap 0
 
 | SR | 状态 | 精确测试证据 | 负责套件 | 缺口 |
 |---|---|---|---|---|
@@ -23,17 +23,19 @@
 | SR-02.04 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelTransportTests.swift`：`test_send_puts_the_prompt_on_the_wire`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelTransportTests.swift`：`test_cancel_names_the_open_session` | `requirements`、`ios-modules`、`connector` |  |
 | SR-02.05 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelQueueTests.swift`：`test_a_queued_send_is_optimistic` | `requirements`、`ios-modules` |  |
 | SR-02.06 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/SearchStateTests.swift`：`SearchStateTests` | `requirements`、`ios-modules` |  |
-| SR-02.07 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentLoadFailureTests.swift`：`AttachmentLoadFailureTests`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ComposerImagePolicyTests.swift`：`testOverPixelBudgetIsScaledUntilBothLimitsFit`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelImageSendTests.swift`：`testSendUploadsPreviewAndOriginalThenPromptsWithReceiptsInOrder`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelImageSendTests.swift`：`testSendAsFileAppendsTheFileReceiptAfterThePreview`<br>`test/acceptance/15-会话图片原图按需下载.md`：`TC-MOB-144`<br>`test/acceptance/18-手机发送图片保留原图.md`：`TC-MOB-147` | `requirements`、`connector`、`send-image`、`doubao-image` |  |
+| SR-02.07 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentLoadFailureTests.swift`：`AttachmentLoadFailureTests`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ComposerImagePolicyTests.swift`：`testOverPixelBudgetIsScaledUntilBothLimitsFit`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelImageSendTests.swift`：`testSendUploadsPreviewAndOriginalThenPromptsWithReceiptsInOrder`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelImageSendTests.swift`：`testSendAsFileAppendsTheFileReceiptAfterThePreview`<br>`test/acceptance/15-会话图片原图按需下载.md`：`TC-MOB-144`<br>`test/acceptance/18-手机发送图片保留原图.md`：`TC-MOB-147` | `requirements`、`connector`、`doubao-image` |  |
 | SR-02.08 | ✅ verified | `ios/DSHMobile/DSHMobileTests/SessionAlertsTests.swift`：`testTurnEndRequestCarriesSessionRouteAndIdentifier`<br>`ios/DSHMobile/Modules/Features/Sessions/Tests/DomainTests/SessionListGroupingTests.swift`：`testFormalSessionExcludesLooseSubagentAndArchived`<br>`plugins/mobile-link/test/session-scope.test.js`：`子会话不是正式会话` | `requirements`、`ios-app-unit`、`relay-go` |  |
 | SR-02.09 | ✅ verified | `ios/DSHMobile/DSHMobileTests/SessionAlertsTests.swift`：`testSameEventUsesTheSameIdentifier` | `requirements`、`ios-app-unit` |  |
 | SR-02.10 | ✅ verified | `ios/DSHMobile/DSHMobileUITests/WorkspaceHTMLPreviewTests.swift`：`testRenderedPreviewIsPresent` | `requirements`、`ios-modules`、`ui-chat`、`ui-html-preview` |  |
-| SR-02.11 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentLoadFailureTests.swift`：`AttachmentLoadFailureTests`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentImageVariantsTests.swift`：`testAvailableLookupBecomesReadyWithoutDownloadingBytes`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentImageVariantsTests.swift`：`testMissingCleanedAndUnsupportedAllBecomeUnavailableAndAreNotRetried`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentImageVariantsTests.swift`：`testNothingIsRequestedUntilTheUserAsks`<br>`plugins/mobile-link/test/image-variants.test.js`：`原图元数据：有 / 没有 / 对象被清理 三态分明`<br>`test/acceptance/15-会话图片原图按需下载.md`：`TC-MOB-144`<br>`test/acceptance/16-旧图片显示原图不可用.md`：`TC-MOB-145`<br>`test/acceptance/17-相册未授权保存提示.md`：`TC-MOB-146`<br>`test/acceptance/18-手机发送图片保留原图.md`：`TC-MOB-147`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentImageVariantsTests.swift`：`testSavingDownloadsOnDemandAndNeverFallsBackToPreview`<br>`test/acceptance/19-未查看原图直接保存.md`：`TC-MOB-149` | `requirements`、`send-image` |  |
+| SR-02.11 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentLoadFailureTests.swift`：`AttachmentLoadFailureTests`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentImageVariantsTests.swift`：`testAvailableLookupBecomesReadyWithoutDownloadingBytes`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentImageVariantsTests.swift`：`testMissingCleanedAndUnsupportedAllBecomeUnavailableAndAreNotRetried`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentImageVariantsTests.swift`：`testNothingIsRequestedUntilTheUserAsks`<br>`plugins/mobile-link/test/image-variants.test.js`：`原图元数据：有 / 没有 / 对象被清理 三态分明`<br>`test/acceptance/15-会话图片原图按需下载.md`：`TC-MOB-144`<br>`test/acceptance/16-旧图片显示原图不可用.md`：`TC-MOB-145`<br>`test/acceptance/17-相册未授权保存提示.md`：`TC-MOB-146`<br>`test/acceptance/18-手机发送图片保留原图.md`：`TC-MOB-147`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/AttachmentImageVariantsTests.swift`：`testSavingDownloadsOnDemandAndNeverFallsBackToPreview`<br>`test/acceptance/19-未查看原图直接保存.md`：`TC-MOB-149` | `requirements` |  |
 | SR-02.12 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelProcessFoldTests.swift`：`test_a_completed_turn_folds_on_the_model_surface`<br>`plugins/mobile-link/test/fold-summary.test.js`：`assistant 图文回答` | `requirements`、`ios-modules`、`ui-chat` |  |
 | SR-02.13 | ✅ verified | `ios/DSHMobile/Modules/Features/Sessions/Tests/DomainTests/SessionListCreateVisibilityTests.swift`：`test_created_session_is_visible_before_the_host_lists_it` | `requirements`、`ios-modules` |  |
 | SR-02.14 | ✅ verified | `ios/DSHMobile/Modules/Features/Sessions/Tests/DomainTests/SessionListCombinationTests.swift`：`test_archiving_the_session_that_is_open` | `requirements`、`ios-modules` |  |
 | SR-02.15 | ✅ verified | `ios/DSHMobile/Modules/Features/Sessions/Tests/DomainTests/SessionListDigestActivityTests.swift`：`test_j_an_incremental_digest_keeps_the_child_counts`<br>`ios/DSHMobile/Modules/Features/Sessions/Tests/DomainTests/SessionListGroupingTests.swift`：`testHeadlineWaitingCountExcludesLooseSessions` | `requirements`、`ios-modules` |  |
 | SR-02.16 | ✅ verified | `ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/TranscriptProcessFoldQuestionRecordTests.swift`：`test_collapsed_turn_keeps_the_answer_record_visible`<br>`ios/DSHMobile/DSHKit/Tests/DSHKitTests/QuestionRecordTests.swift`：`test_decode_record_pairs_questions_and_answers_in_order`<br>`plugins/mobile-link/test/question-record.test.js`：`概要 v2：作答记录独立下发` | `requirements` |  |
 | SR-02.17 | ✅ verified | `test/acceptance/20-打开会话首帧不跳位置.md`：`TC-MOB-207`<br>`ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelTailHoldTests.swift`：`test_a_finished_summary_does_not_trust_a_stale_open_cache` | `requirements`、`ui-chat` |  |
+| SR-02.18 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
+| SR-02.19 | 🟠 suite-only | — | `requirements`、`connector` | 只有套件级映射，未逐测试 |
 | SR-03.01 | ✅ verified | `ios/DSHMobile/Modules/Features/Files/Tests/DomainTests/WorkspaceFilesModelTests.swift`：`test_the_root_listing_asks_for_dot` | `requirements`、`ios-dshkit`、`connector` |  |
 | SR-03.02 | ✅ verified | `ios/DSHMobile/Modules/Features/Files/Tests/DomainTests/GitModelTests.swift`：`GitModelTests` | `requirements`、`ios-dshkit`、`connector` |  |
 | SR-03.03 | ✅ verified | `ios/DSHMobile/Modules/Features/Files/Tests/DomainTests/WorkspaceFilesModelTests.swift`：`test_a_file_reads_page_by_page` | `requirements`、`ios-modules`、`ui-files` |  |
@@ -44,6 +46,8 @@
 | SR-04.02 | ✅ verified | `scripts/release/ota-version.test.mjs`：`构建号是北京时间` | `requirements`、`scripts`、`release-plan` |  |
 | SR-04.03 | 🔵 static | `test/coverage/release-policy.test.mjs`：`TestFlight submission is the default` | `requirements`、`scripts`、`policy-static` | 静态策略检查 |
 | SR-04.04 | ✅ verified | `scripts/dev/plugin-hmr.test.mjs`：`status 变 on`<br>`plugins/mobile-link/test/hotplug.test.js`：`disabling the plugin takes every route with it`<br>`scripts/dev/check-plugin-hotplug.mjs`：`没有模块顶层定时器` | `requirements` |  |
+| SR-04.05 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
+| SR-04.06 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
 | SR-05.01 | ✅ verified | `ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackDraftLengthTests.swift`：`FeedbackDraftLengthTests` | `requirements`、`mail` |  |
 | SR-05.02 | ✅ verified | `ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackCenterTests.swift`：`FeedbackCenterTests` | `requirements`、`ios-modules`、`mail` |  |
 | SR-05.03 | ✅ verified | `ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackAttachmentLoaderTests.swift`：`FeedbackAttachmentLoaderTests` | `requirements`、`mail` |  |
@@ -71,3 +75,8 @@
 | SR-10.01 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
 | SR-10.02 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
 | SR-10.03 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
+| SR-10.04 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
+| SR-10.05 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
+| SR-11.01 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
+| SR-11.02 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
+| SR-11.03 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
