@@ -128,6 +128,14 @@ export function describeSend(prepared, caption, { original, originalError } = {}
   return base
 }
 
+/** 官方会话 Markdown 图片的替代文本；去掉会破坏图片语法的字符。 */
+function inlineImageAlt(caption, name) {
+  const raw = typeof caption === 'string' && caption.trim().length > 0
+    ? caption.trim()
+    : (typeof name === 'string' && name.trim().length > 0 ? name.trim() : '图片')
+  return raw.replace(/\s+/g, ' ').replace(/[[\]\\]/g, ' ').trim() || '图片'
+}
+
 /**
  * 读脚本生成的预览字节；预览不可用（没生成、读不到）时返回 null。
  *
@@ -251,6 +259,18 @@ export async function publish({
     )
   }
 
+  let inlineMarkdown
+  if (original && typeof attachments.fileHostPath === 'function') {
+    try {
+      const inlinePath = attachments.fileHostPath(original)
+      if (typeof inlinePath === 'string' && inlinePath.length > 0) {
+        inlineMarkdown = `![${inlineImageAlt(caption, original.name ?? prepared.name)}](<${inlinePath}>)`
+      }
+    } catch {
+      /* 官方 Markdown 内嵌是附加能力；路径不可用时仍保留工具结果图片。 */
+    }
+  }
+
   const reportedBytes = bytes?.length ?? (Number.isSafeInteger(prepared.bytes) ? prepared.bytes : 0)
   let detail = describeSend({ ...prepared, bytes: reportedBytes }, caption, {
     original,
@@ -265,6 +285,7 @@ export async function publish({
     attachment,
     ...(original ? { original } : {}),
     ...(originalError ? { originalError } : {}),
+    ...(inlineMarkdown ? { inlineMarkdown } : {}),
     bytes: reportedBytes,
     path: prepared.path,
     detail,
@@ -286,6 +307,9 @@ const description = [
   '把一张图片送进当前会话给用户看。图片会经 Host 归一化后持久化，',
   '并作为本次回答的工具结果出现在用户的 DSH 客户端（含 iOS 手机端）里，',
   '用户可点开放大——它不会变成一条用户消息，也不会触发新一轮回答。',
+  '成功时结果还会附官方会话 Markdown 图片链接 `inlineMarkdown`；',
+  '在 DSH 桌面端/Web 端，把该链接放进最终回复即可在过程折叠外直接显示图片，',
+  '工具结果图片仍保留给 iOS 与旧客户端。',
   '用 `file` 发送已有图片（截图、图表、渲染产物、设计稿）；',
   '用 `screenshot: true` 截取当前屏幕；用 `clipboard: true` 发送剪贴板里的图。',
   '适用于用户要求看图、需要目视确认，或你想用图片而非文字汇报的场景。',
@@ -342,6 +366,8 @@ const outputSchema = {
     // 客户端仍只看 `attachment`（预览），不得用预览冒充原图。
     original: { type: 'object', additionalProperties: true },
     originalError: { type: 'string' },
+    // 官方会话 Markdown 图片链接，供桌面/Web 的助手最终回复直接内嵌。
+    inlineMarkdown: { type: 'string' },
   },
   required: ['ok'],
 }
@@ -349,9 +375,12 @@ const outputSchema = {
 /** The text the model reads back, for either outcome. Exported for testing. */
 export function renderResult(value) {
   if (value?.ok === true) {
-    return typeof value.detail === 'string' && value.detail.trim().length > 0
+    const text = typeof value.detail === 'string' && value.detail.trim().length > 0
       ? value.detail
       : '图片已发送。'
+    return typeof value.inlineMarkdown === 'string' && value.inlineMarkdown.length > 0
+      ? `${text}\n\n在最终回复中直接包含这张图片：${value.inlineMarkdown}`
+      : text
   }
   return `发送失败：${typeof value?.error === 'string' && value.error.trim().length > 0 ? value.error : '未知原因'}`
 }

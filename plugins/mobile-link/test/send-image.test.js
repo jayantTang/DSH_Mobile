@@ -23,7 +23,7 @@ function fixturePng() {
 }
 
 /** The host context the tool is applied to, with a recording attachments service. */
-function host({ failWith, withSaveFile = false, failSaveFile } = {}) {
+function host({ failWith, withSaveFile = false, failSaveFile, withFileHostPath = false } = {}) {
   const saved = []
   const savedFiles = []
   const attachments = {
@@ -52,6 +52,9 @@ function host({ failWith, withSaveFile = false, failSaveFile } = {}) {
         bytes: input.data.length,
       }
     }
+  }
+  if (withFileHostPath) {
+    attachments.fileHostPath = (input) => `/host/files/${input.name}`
   }
   const ctx = {
     tools: { register: (definition) => { ctx.tool = definition } },
@@ -103,6 +106,8 @@ test('registers the send_image tool with every documented parameter', () => {
   // And it has to say where the picture lands: a model that believes this is a
   // user message will describe it as one.
   assert.match(tool.description, /工具结果/)
+  assert.match(tool.description, /inlineMarkdown/)
+  assert.match(tool.description, /最终回复/)
 })
 
 test('declares an output schema, which the registry refuses to load without', () => {
@@ -113,7 +118,7 @@ test('declares an output schema, which the registry refuses to load without', ()
   assert.deepEqual(tool.output.schema.required, ['ok'])
   assert.deepEqual(
     Object.keys(tool.output.schema.properties).sort(),
-    ['attachment', 'bytes', 'detail', 'error', 'ok', 'original', 'originalError', 'path'],
+    ['attachment', 'bytes', 'detail', 'error', 'inlineMarkdown', 'ok', 'original', 'originalError', 'path'],
   )
   assert.equal(typeof tool.output.render, 'function')
 })
@@ -139,6 +144,10 @@ test('render turns a result into model-facing text parts', () => {
   // A bare success still has to say something: an empty part reads as no result.
   assert.equal(renderResult({ ok: true }), '图片已发送。')
   assert.equal(renderResult({ ok: false }), '发送失败：未知原因')
+  assert.equal(
+    renderResult({ ok: true, detail: '已发送', inlineMarkdown: '![图](</host/files/a.png>)' }),
+    '已发送\n\n在最终回复中直接包含这张图片：![图](</host/files/a.png>)',
+  )
 })
 
 test('resolveSource accepts exactly one source', () => {
@@ -284,6 +293,34 @@ test('publish saves the preview bytes as the image and the original bytes as a f
     assert.equal(ctx.savedFiles[0].name, 'photo.png')
     assert.equal(value.original.attachmentId, 'file_test')
     assert.match(value.detail, /原图已保存/)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('publish returns the official Markdown image for a saved original', async () => {
+  const { directory, originalPath, previewPath, original, preview } = fixturePreview()
+  const ctx = host({ withSaveFile: true, withFileHostPath: true })
+  try {
+    const value = await publish({
+      attachments: ctx.attachments,
+      prepared: {
+        path: originalPath,
+        name: 'photo.png',
+        mediaType: 'image/png',
+        bytes: original.length,
+        previewPath,
+        previewBytes: preview.length,
+        previewMediaType: 'image/jpeg',
+      },
+      caption: '原图与预览',
+      home: join(directory, 'home'),
+      logger: { warn() {} },
+    })
+
+    assert.equal(value.ok, true, value.error)
+    assert.equal(value.inlineMarkdown, '![原图与预览](</host/files/photo.png>)')
+    assert.match(renderResult(value), /在最终回复中直接包含这张图片/)
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

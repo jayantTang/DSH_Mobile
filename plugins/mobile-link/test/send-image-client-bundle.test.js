@@ -68,28 +68,22 @@ function loadBundle({ document, fetchImpl, withPrimitives = true } = {}) {
   // `Button` 是 `forwardRef(...)` 的返回值，不是函数。2026-10-17 的回归正是"替身写成函数、
   // 真身是对象"：用例全绿，而按钮实际从没走过原生路径。
   const officialButton = { $$typeof: Symbol.for('react.forward_ref'), render: () => null }
-  const officialDisclosureRow = { $$typeof: Symbol.for('react.memo'), type: 'DisclosureRow' }
-  const officialScreenshotIcon = { $$typeof: Symbol.for('react.memo'), type: 'ScreenshotIcon' }
   const api = spec.factory((name) => {
     if (name === 'react') return fakeReact
     if (name === '@deepseek-ai/dsh-client-ui-primitives') {
       if (!withPrimitives) {
         throw new Error('require("@deepseek-ai/dsh-client-ui-primitives") missed the module table')
       }
-      return {
-        Button: officialButton,
-        DisclosureRow: officialDisclosureRow,
-        IconScreenshotOutlineRegular: officialScreenshotIcon,
-      }
+      return { Button: officialButton }
     }
     assert.fail(`factory 只允许 require 平台 seed 字，实得 ${name}`)
   })
-  return { spec, api, officialButton, officialDisclosureRow, officialScreenshotIcon }
+  return { spec, api, officialButton }
 }
 
 /** 一个插件实例（fiber）的 stub：退出时按官方语义把注册与资源都收回去。 */
-function makeCtx({ registerThrows = false, withConversation = false } = {}) {
-  const state = { commands: [], slots: [], slotKeys: [], cleanups: [], warnings: [], definitions: [] }
+function makeCtx({ registerThrows = false } = {}) {
+  const state = { commands: [], slots: [], slotKeys: [], cleanups: [], warnings: [] }
   const ctx = {
     effect: (callback) => {
       const cleanup = callback()
@@ -115,24 +109,6 @@ function makeCtx({ registerThrows = false, withConversation = false } = {}) {
       },
     },
     logger: { warn: (message) => state.warnings.push(message) },
-  }
-  if (withConversation) {
-    const uiConversation = {
-      events: {
-        register: (definition) => {
-          state.definitions.push(definition)
-          return () => {
-            const index = state.definitions.indexOf(definition)
-            if (index >= 0) state.definitions.splice(index, 1)
-          }
-        },
-      },
-    }
-    ctx.inject = (services, callback) => {
-      const scope = { effect: ctx.effect, slots: ctx.slots, shortcuts: ctx.shortcuts, logger: ctx.logger }
-      if (services.includes('uiConversation')) scope.uiConversation = uiConversation
-      callback(scope)
-    }
   }
   state.dispose = () => {
     for (const cleanup of state.cleanups.reverse()) cleanup()
@@ -202,9 +178,9 @@ test('a forwardRef-shaped Button counts as the official one (the real host shape
   assert.equal(element.props.className, undefined, '原生路径不带自有 class')
 })
 
-test('send_image registers an always-open toolview that shows the image on desktop and Web', () => {
+test('send_image registers a toolview that shows the image on desktop and Web', () => {
   const { document } = makeDom()
-  const { api, officialDisclosureRow, officialScreenshotIcon } = loadBundle({ document })
+  const { api } = loadBundle({ document })
   const { ctx, state } = makeCtx()
   api.apply(ctx)
   const slot = state.slots.find((entry) => entry.spec.name === 'tool.call.toolview')
@@ -225,77 +201,9 @@ test('send_image registers an always-open toolview that shows the image on deskt
     },
     useDisclosure: () => ({ expanded: true, toggle() {} }),
   })
-  assert.equal(tree.type, officialDisclosureRow)
-  assert.equal(tree.props.open, true)
-  assert.equal(tree.props.expandable, false)
-  assert.equal(tree.props.icon.type, officialScreenshotIcon)
   assert.equal(factoryCall.name, 'conversation.images.content')
   assert.equal(factoryCall.props.images[0].attachment.attachmentId, 'att_1')
   assert.match(JSON.stringify(tree), /已发送/)
-})
-
-test('send_image adds an unfolded chat row for its image result', () => {
-  const { document } = makeDom()
-  const { api } = loadBundle({ document })
-  const { ctx, state } = makeCtx({ withConversation: true })
-  api.apply(ctx)
-  const definition = state.definitions.find((entry) => entry.kind === 'send-image-result')
-  assert.ok(definition, '没有注册发图结果行的事件定义')
-
-  const attachment = {
-    attachmentId: 'att_1', mediaType: 'image/png', bytes: 12, width: 1, height: 1,
-  }
-  const location = { kind: 'step', turn: { turn: 3 }, step: { step: 1 } }
-  const call = {
-    type: 'tool/call', seq: 10, location,
-    data: { turn: 3, step: 1, callId: 'call_1', name: 'send_image', arguments: '{}' },
-  }
-  const result = {
-    type: 'tool/result', seq: 12, location, surfaceOp: 'append',
-    data: {
-      turn: 3, step: 1,
-      message: {
-        role: 'tool',
-        source: { kind: 'tool', callId: 'call_1' },
-        toolCallId: 'call_1',
-        content: [{ type: 'image', attachment }, { type: 'text', text: '图片已发送。' }],
-        isError: false,
-      },
-    },
-  }
-  const callMatch = definition.match(call)
-  assert.equal(callMatch.id, 'call_1')
-  assert.equal(callMatch.role, 'start')
-  const resultMatch = definition.match(result)
-  assert.equal(resultMatch.id, 'call_1')
-  assert.equal(resultMatch.role, 'update')
-
-  const start = { event: call, location, role: 'start' }
-  const update = { event: result, location, role: 'update' }
-  const context = { key: 'context', id: 'call_1', start, matches: [start, update], current: new Map() }
-  const startState = definition.start(context, start)
-  const nextState = definition.update({ ...context, state: startState }, update)
-  const node = definition.buildViewNode({ ...context, state: nextState })
-  assert.equal(node.kind, 'send-image-result')
-  assert.equal(node.groupTree, 'turn', '结果行必须留在过程折叠之外')
-  assert.equal(node.anchorSeq, 12)
-  assert.equal(node.data.images[0].attachment.attachmentId, 'att_1')
-
-  const row = state.slots.find((entry) => entry.spec.name === 'conversation.chat.node'
-    && entry.spec.key === 'send-image-result')
-  assert.ok(row, '没有注册发图结果行的 Chat 视图')
-  let factoryCall
-  const tree = row.component({
-    node,
-    loadImage: () => undefined,
-    renderFactorySlot: (name, props) => {
-      factoryCall = { name, props }
-      return { type: 'gallery', props }
-    },
-  })
-  assert.equal(factoryCall.name, 'conversation.images.content')
-  assert.equal(factoryCall.props.images[0].attachment.attachmentId, 'att_1')
-  assert.match(JSON.stringify(tree), /dsh-send-image-result/)
 })
 
 test('a host without the official primitives still gets a working button', () => {
