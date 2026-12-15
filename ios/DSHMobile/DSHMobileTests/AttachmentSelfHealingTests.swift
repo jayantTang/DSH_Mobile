@@ -250,7 +250,7 @@ final class AttachmentSelfHealingTests: XCTestCase {
 @MainActor
 final class MarkdownImageBlockTests: XCTestCase {
     func testAbsoluteHostPathImageBecomesAnImageBlock() {
-        let path = "/Users/jayanttang/.dsh/attachments/v1/files/aa/bb/dsh-image.png"
+        let path = "/Users/example/.dsh/attachments/v1/files/aa/bb/dsh-image.png"
         let blocks = MarkdownBlock.parse("![Official markdown image](<\(path)>)")
 
         XCTAssertEqual(blocks.count, 1)

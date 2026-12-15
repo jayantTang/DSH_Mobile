@@ -18,7 +18,7 @@ test('a denied capture points at the permission and the restart, not at stderr',
   // does not cover the running process.
   const message = explainCaptureFailure({
     stderr: Buffer.from('could not create image from display\n'),
-  })
+  }, 'darwin')
   assert.match(message, /屏幕录制/)
   // 只指路到"运行 DSH 的那个程序"，不再点名某个具体应用：自研外壳已删除，
   // 名字写死会让用户去找一个不存在的 App（官方桌面版是 DeepSeek Harness）。
@@ -30,7 +30,10 @@ test('a denied capture points at the permission and the restart, not at stderr',
 })
 
 test('another failure keeps its own reason', () => {
-  const message = explainCaptureFailure({ stderr: Buffer.from('screencapture: no display\n') })
+  const message = explainCaptureFailure(
+    { stderr: Buffer.from('screencapture: no display\n') },
+    'darwin',
+  )
   assert.match(message, /截屏失败/)
   assert.match(message, /no display/)
   assert.doesNotMatch(message, /重新打开/)
@@ -120,6 +123,7 @@ test('不超上限的图只复制原文件，不交给 sips 重编码', () => {
   try {
     // 只伪造 sips；复制走真实文件系统，产物必须逐字节等于原图。
     preview = generatePreview(path, 'image/png', {
+      platform: 'darwin',
       execFileSync: (...args) => {
         calls.push(args)
         return '  pixelWidth: 1\n  pixelHeight: 1\n'
@@ -177,6 +181,7 @@ test('sips 失败只返回 previewError，不抛错', () => {
   writeFileSync(path, 'not an image')
   try {
     const preview = generatePreview(path, 'image/png', {
+      platform: 'darwin',
       execFileSync: () => {
         const error = new Error('sips failed')
         error.stderr = 'Error: Unable to render image'
