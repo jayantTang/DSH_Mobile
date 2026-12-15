@@ -87,11 +87,22 @@ final class MessagePipelineTests: XCTestCase {
 
         let streamA = await pipeline.snapshots(for: session)
         await sessionPipeline.apply(event: record(7).event)
-        try await Task.sleep(nanoseconds: 100_000_000) // 泵落定：seq=7 进聚合状态
-        // B 订阅得晚：它的首帧也要含 seq=7（各自独立快照）。
-        let streamB = await pipeline.snapshots(for: session)
 
         var iteratorA = streamA.makeAsyncIterator()
+        // 泵是异步的。A 实际收到 seq=7 的增量就证明聚合状态已更新，B 的首帧
+        // 必然包含它；不要用固定 sleep 赌 CI 的调度速度。
+        var sawDeltaA7 = false
+        for _ in 0..<3 {
+            guard let diff = await iteratorA.next() else { break }
+            if case .insert(let rows) = diff.changes.first, rows.count == 1 {
+                sawDeltaA7 = true
+                break
+            }
+        }
+        XCTAssertTrue(sawDeltaA7, "A must receive the seq=7 delta first")
+
+        // B 订阅得晚：它的首帧也要含 seq=7（各自独立快照）。
+        let streamB = await pipeline.snapshots(for: session)
         var iteratorB = streamB.makeAsyncIterator()
 
         let initialB = await iteratorB.next()
@@ -100,7 +111,7 @@ final class MessagePipelineTests: XCTestCase {
         }
         XCTAssertEqual(rowsB.count, 1)
 
-        // 新事件：A、B 都收到增量（A 先收过 seq=7 的 delta，这里读到 8 为止）。
+        // 新事件：A、B 都收到增量（A 已消费 seq=7 的 delta，这里读到 8 为止）。
         await sessionPipeline.apply(event: record(8).event)
         var sawDeltaA = false
         for _ in 0..<3 {

@@ -247,6 +247,12 @@
       "rule": "sentinel",
       "snippet": "TimelineItem(id: id, kind: .runningLine(self), seq: Int.max - 2)",
       "reason": "排序键哨兵，只活在 Timeline 的内存行序里：不落库、不进分页游标，也不做算术（Timeline 的注释明确它不能当搜索命中/跳转目标）。它是常量表达式，不随数据变化。"
+    },
+    {
+      "file": "ios/DSHMobile/DSHKit/Sources/DSHKit/MultipartFormData.swift",
+      "rule": "dbl2int",
+      "snippet": "if var array = node as? [Any], let index = Int(key), array.indices.contains(index) {",
+      "reason": "key 是 Host metadata 里 attachments[].path 的字符串段；Int(String) 失败返回 nil，不会像 Double→Int 那样 trap，且下标再过 indices.contains 守卫。"
     }
   ]
 }
