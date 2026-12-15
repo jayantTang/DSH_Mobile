@@ -146,7 +146,8 @@ test('render turns a result into model-facing text parts', () => {
   assert.equal(renderResult({ ok: false }), '发送失败：未知原因')
   assert.equal(
     renderResult({ ok: true, detail: '已发送', inlineMarkdown: '![图](</host/files/a.png>)' }),
-    '已发送\n\n在最终回复中直接包含这张图片：![图](</host/files/a.png>)',
+    '已发送\n\n在最终回复中直接包含这张图片：![图](</host/files/a.png>)'
+      + '\n（请原样复制整条链接，包括 `#` 后的部分；iOS 靠它取图。）',
   )
 })
 
@@ -319,7 +320,18 @@ test('publish returns the official Markdown image for a saved original', async (
     })
 
     assert.equal(value.ok, true, value.error)
-    assert.equal(value.inlineMarkdown, '![原图与预览](</host/files/photo.png>)')
+    const inline = value.inlineMarkdown
+    assert.match(inline, /^!\[原图与预览\]\(<\/host\/files\/photo\.png#dsh-preview=[A-Za-z0-9_-]+>\)$/)
+    const encoded = /#dsh-preview=([A-Za-z0-9_-]+)/.exec(inline)?.[1]
+    assert.ok(encoded, 'the link must carry the phone preview fragment')
+    assert.deepEqual(JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')), {
+      attachmentId: value.attachment.attachmentId,
+      mediaType: value.attachment.mediaType,
+      bytes: value.attachment.bytes,
+      width: value.attachment.width,
+      height: value.attachment.height,
+      name: value.attachment.name,
+    })
     assert.match(renderResult(value), /在最终回复中直接包含这张图片/)
   } finally {
     rmSync(directory, { recursive: true, force: true })

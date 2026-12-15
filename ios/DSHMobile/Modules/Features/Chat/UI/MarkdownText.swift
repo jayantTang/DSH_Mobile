@@ -1,5 +1,6 @@
 #if os(iOS)
 import DSHDesign
+import DSHKit
 import SwiftUI
 
 /// A block-level Markdown renderer tuned for chat transcripts.
@@ -54,6 +55,9 @@ public struct MarkdownText: View {
                         .lineSpacing(4)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
+
+                case .image(let alt, let preview):
+                    MarkdownImageView(preview: preview, alt: alt)
 
                 case .heading(let level, let content):
                     InlineMarkdown(text: content)
@@ -202,6 +206,7 @@ struct MarkdownBlock: Identifiable {
         case heading(level: Int, text: String)
         case code(language: String?, code: String)
         case listItem(marker: String, text: String)
+        case image(alt: String, preview: ContentBlock.ImageAttachment)
         case quote(String)
         case table(headers: [String], rows: [[String]])
         case rule
@@ -254,6 +259,13 @@ struct MarkdownBlock: Identifiable {
 
             if trimmed.isEmpty {
                 flushParagraph()
+                continue
+            }
+
+            if let image = parseImage(trimmed) {
+                flushParagraph()
+                blocks.append(MarkdownBlock(id: index, kind: .image(alt: image.alt, preview: image.preview)))
+                index += 1
                 continue
             }
 
@@ -317,6 +329,130 @@ struct MarkdownBlock: Identifiable {
 
         flushParagraph()
         return blocks
+    }
+
+    /// Parses one standalone Markdown image that carries the preview reference
+    /// in its `#dsh-preview=` fragment. Official DSH links keep the Host-local
+    /// path for desktop/Web; the phone reads the preview attachment instead.
+    private static func parseImage(
+        _ line: String
+    ) -> (alt: String, preview: ContentBlock.ImageAttachment)? {
+        let characters = Array(line)
+        guard characters.count > 5, characters[0] == "!", characters[1] == "[" else { return nil }
+        var index = 2
+        var alt = ""
+        var escaped = false
+        while index < characters.count {
+            let character = characters[index]
+            if escaped {
+                alt.append(character)
+                escaped = false
+                index += 1
+                continue
+            }
+            if character == "\\" {
+                escaped = true
+                index += 1
+                continue
+            }
+            if character == "]" { break }
+            alt.append(character)
+            index += 1
+        }
+        guard index + 1 < characters.count,
+              characters[index] == "]", characters[index + 1] == "(" else { return nil }
+        index += 2
+        while index < characters.count, characters[index].isWhitespace { index += 1 }
+        guard index < characters.count else { return nil }
+
+        var destination = ""
+        if characters[index] == "<" {
+            index += 1
+            while index < characters.count, characters[index] != ">" {
+                destination.append(characters[index])
+                index += 1
+            }
+            guard index < characters.count, characters[index] == ">" else { return nil }
+            index += 1
+        } else {
+            var depth = 0
+            destinationLoop: while index < characters.count {
+                let character = characters[index]
+                switch character {
+                case "\\":
+                    index += 1
+                    guard index < characters.count else { return nil }
+                    destination.append(characters[index])
+                    index += 1
+                case "(":
+                    depth += 1
+                    destination.append(character)
+                    index += 1
+                case ")":
+                    guard depth > 0 else { break destinationLoop }
+                    depth -= 1
+                    destination.append(character)
+                    index += 1
+                default:
+                    if character.isWhitespace, depth == 0 { break destinationLoop }
+                    destination.append(character)
+                    index += 1
+                }
+            }
+        }
+        while index < characters.count, characters[index].isWhitespace { index += 1 }
+        guard index < characters.count, characters[index] == ")" else { return nil }
+        index += 1
+        guard characters[index...].allSatisfy(\.isWhitespace) else { return nil }
+
+        guard let hash = destination.firstIndex(of: "#") else { return nil }
+        let fragment = String(destination[destination.index(after: hash)...])
+        let rawPath = String(destination[..<hash])
+        let path = rawPath.removingPercentEncoding ?? rawPath
+        guard isAbsoluteHostPath(path) else { return nil }
+        let prefix = "dsh-preview="
+        guard fragment.hasPrefix(prefix) else { return nil }
+        guard let preview = decodePreview(String(fragment.dropFirst(prefix.count))) else { return nil }
+        return (alt, preview)
+    }
+
+    /// The fragment is base64url JSON. Keep this list field-for-field in sync
+    /// with `iosPreviewFragment` in the connector's send_image tool.
+    private static func decodePreview(_ encoded: String) -> ContentBlock.ImageAttachment? {
+        var value = encoded
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let padding = (4 - value.count % 4) % 4
+        if padding > 0 { value += String(repeating: "=", count: padding) }
+        guard let data = Data(base64Encoded: value) else { return nil }
+        guard let reference = try? JSONDecoder().decode(PreviewReference.self, from: data) else { return nil }
+        guard !reference.attachmentId.isEmpty, !reference.mediaType.isEmpty else { return nil }
+        return ContentBlock.ImageAttachment(
+            attachmentId: reference.attachmentId,
+            mediaType: reference.mediaType,
+            bytes: reference.bytes,
+            width: reference.width,
+            height: reference.height,
+            name: reference.name
+        )
+    }
+
+    private struct PreviewReference: Decodable {
+        let attachmentId: String
+        let mediaType: String
+        let bytes: Int?
+        let width: Int?
+        let height: Int?
+        let name: String?
+    }
+
+    private static func isAbsoluteHostPath(_ path: String) -> Bool {
+        if path.hasPrefix("/") || path.hasPrefix("\\\\") { return true }
+        let characters = Array(path)
+        return characters.count >= 3
+            && characters[0].isLetter
+            && characters[1] == ":"
+            && (characters[2] == "/" || characters[2] == "\\")
     }
 
     private static func parseHeading(_ line: String) -> (level: Int, text: String)? {
