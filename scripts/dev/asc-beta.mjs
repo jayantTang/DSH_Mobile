@@ -38,22 +38,17 @@ const FEEDBACK_EMAIL = process.env.ASC_FEEDBACK_EMAIL || 'forwoshitjy@live.com'
 /// 两位试用者都静默过，而我们在 GitHub 上说不上话（他们没有公开联系方式）。
 const WHATS_TO_TEST = {
   'zh-Hans': `这一版相比上一版：
-1. 打开会话时不再先闪出「运行中」的过程区再折叠，也不会从开头跳到结尾。
-2. App 名称改为 DSHM。
-3. 连接器较旧时，发送图片与查看原图改为按版本降级，不再弹出「DSH returned HTTP 404」。
+1. 发送失败的消息可以删除，重发失败时会给出错误提示。
+2. 连接器要求手机版本时，会话列表顶部显示更新提示，点按可打开 TestFlight。
 
-需连接器升级到 0.8.2 及以上。`,
+需连接器升级到 0.9.0 及以上。旧连接器仍可连接，但不会显示新的更新提示。`,
   'en-US': `Compared with the previous build:
-1. Opening a session no longer flashes a "running" process area before folding, and no longer jumps from the start to the end.
-2. The app is now named DSHM.
-3. With an older connector, sending images and viewing originals degrade by version instead of showing "DSH returned HTTP 404".
+1. Failed messages can now be deleted, and a failed resend shows an error notice.
+2. When the connector requires a newer phone build, the session list shows an update notice that opens TestFlight.
 
-Requires connector 0.8.2 or later.`,
+Requires connector 0.9.0 or later. Older connectors still connect, but do not show the new update notice.`,
 }
-/// `WHATS_TO_TEST` 写的是哪一版。每次发版必须同时改这个常量与上面的文案：
-/// 更新说明改了才是给测试者看的，不改就是上一版的旧话（2026-11-15 就是这样漏了三版）。
-/// 走 prepare/submit 时构建号对不上直接拒绝，避免旧文案被推到新构建上。
-const WHATS_TO_TEST_BUILD = '20261118.135'
+const WHATS_TO_TEST_BUILD = '20261215.0808'
 /// 审核联系电话。Apple 要求填，且只在审核需要时使用；可以从环境变量覆盖。
 const CONTACT_PHONE_NOTE = 'ASC_CONTACT_PHONE 可覆盖（默认是个占位号，第一次提交后建议改成真号）'
 
