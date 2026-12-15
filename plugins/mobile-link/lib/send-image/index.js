@@ -7,10 +7,12 @@
  * present matters more than being discoverable.
  *
  * How the picture reaches the screen: the bytes go to the Host's attachment
- * service (`ctx.attachments.saveImage`, which normalizes and persists them) and
- * the returned reference rides on this tool's **result**, as an image content
- * block. Every client renders tool-result blocks inside the agent's own turn, so
- * the picture appears in the tool card where it belongs.
+ * service (`ctx.attachments.saveImage`, which normalizes and persists them).
+ * Normally the assistant writes the official Markdown link in the final reply,
+ * which desktop, Web and iOS all render. The tool result therefore carries only
+ * text — otherwise the same image would appear in both the tool card and the
+ * final reply. An image block remains only as a fallback when no official link
+ * can be produced (old Hosts without `saveFile` / `fileHostPath`).
  *
  * The obvious alternative — submitting the picture as a prompt — is what this
  * used to do, and it was wrong twice over: a prompt is a **user message**, so
@@ -267,7 +269,7 @@ export async function publish({
         inlineMarkdown = `![${inlineImageAlt(caption, original.name ?? prepared.name)}](<${inlinePath}>)`
       }
     } catch {
-      /* 官方 Markdown 内嵌是附加能力；路径不可用时仍保留工具结果图片。 */
+      /* 官方链接不可用时，工具结果仍保留图片块兜底。 */
     }
   }
 
@@ -304,12 +306,10 @@ export function discardPrepared(prepared, remove = unlinkSync) {
 }
 
 const description = [
-  '把一张图片送进当前会话给用户看。图片会经 Host 归一化后持久化，',
-  '并作为本次回答的工具结果出现在用户的 DSH 客户端（含 iOS 手机端）里，',
-  '用户可点开放大——它不会变成一条用户消息，也不会触发新一轮回答。',
-  '成功时结果还会附官方会话 Markdown 图片链接 `inlineMarkdown`；',
-  '在 DSH 桌面端/Web 端与 iOS，把该链接放进最终回复即可在过程折叠外直接显示图片，',
-  '工具结果图片仍保留给旧客户端。',
+  '把一张图片送进当前会话给用户看。图片会经 Host 归一化后持久化。',
+  '成功时返回官方会话 Markdown 图片链接 `inlineMarkdown`；把该链接放进最终回复，',
+  'DSH 桌面端、Web 端与 iOS 都会直接显示图片。',
+  '工具结果不再重复显示同一张图；仅当无法生成官方链接时，工具结果图片作为兜底。',
   '用 `file` 发送已有图片（截图、图表、渲染产物、设计稿）；',
   '用 `screenshot: true` 截取当前屏幕；用 `clipboard: true` 发送剪贴板里的图。',
   '适用于用户要求看图、需要目视确认，或你想用图片而非文字汇报的场景。',
@@ -447,9 +447,10 @@ function registerTool(ctx, logger) {
       schema: outputSchema,
       render: (_args, value) => {
         const parts = []
-        // Picture first, then the sentence: clients draw them in this order
-        // inside the tool card, and the model reads the text parts as the result.
-        if (value?.ok === true && value.attachment) {
+        // With an official link the final reply is the one place that shows the
+        // picture. Keeping the tool block would show it twice in clients that
+        // render both; the fallback exists only when no link could be produced.
+        if (value?.ok === true && value.attachment && !value.inlineMarkdown) {
           parts.push({ type: 'image', attachment: value.attachment })
         }
         parts.push({ type: 'text', text: renderResult(value) })

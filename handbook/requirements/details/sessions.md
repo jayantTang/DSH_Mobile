@@ -60,7 +60,8 @@
 
 ## SR-02.19 电脑端发图给用户
 
-- 工具名保持 `send_image`，结果仍返回 `{type:'image', attachment}`；旧 App 与旧连接器按原工具名与结果结构识别。
-- 桌面端与 Web 端通过客户端槽 `tool.call.toolview` 的 `send_image` key 注册呈现；`tool.call.images` 是单例 child 槽，不能由第二个 toolview 重复声明，图片加载走宿主注入的 `loadImage` 与官方图片工厂。
+- 工具名保持 `send_image`，成功结果仍包含 `attachment`/`original` 等元数据与官方 Markdown 链接 `inlineMarkdown`；正常路径的工具结果内容只返回文本，不再附带图片内容块。只有无法生成官方链接时，工具结果才附图片块兜底；旧 App 的图片显示只保留在这条兜底路径。
+- 桌面端与 Web 端通过最终回复的官方 Markdown 图片链接显示图片；`send_image` 的 toolview 仍为历史或兜底图片块注册，`tool.call.images` 单例 child 槽的约束不变；图片加载走宿主注入的 `loadImage` 与官方图片工厂。
+- iOS 在最终回复解析独立一行的本地图片 Markdown，通过 Host 文件接口读取链接里的绝对路径，复用图片加载与查看；普通本机图片链接与 `send_image` 的最终链接走同一条路径。
 - 缺少附件插件、图片取不到或结果只有文本时，工具卡仍须显示可用内容与可读原因，不出现空白卡；注册失败只影响这张卡，不影响发图工具、快捷键与连接器其它入口。
-- 图片原图仍按 `image-originals` 的既有路径与字段记录；桌面卡片默认显示预览，原图能力不因合并而丢失。
+- 图片原图仍按 `image-originals` 的既有路径与字段记录；正常路径由最终回复图片提供查看，工具卡只在兜底路径显示预览与原图入口，原图能力不因合并而丢失。

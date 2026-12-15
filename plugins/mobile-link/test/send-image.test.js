@@ -123,15 +123,22 @@ test('declares an output schema, which the registry refuses to load without', ()
   assert.equal(typeof tool.output.render, 'function')
 })
 
-test('the result carries the picture as an image block, not just words', () => {
-  // This is the whole point: the reference rides on the tool result, so clients
-  // draw it inside the agent's own turn. Putting it back into a prompt is what
-  // turned it into a user message that started another turn.
+test('the final Markdown link owns the picture; the tool block is only a fallback', () => {
   const { tool } = register()
   const attachment = { type: 'image', attachmentId: 'att_1', mediaType: 'image/png', bytes: 12 }
-  assert.deepEqual(tool.output.render({}, { ok: true, attachment, detail: '已把图片放进这次回答的工具结果' }), [
+  const linked = {
+    ok: true,
+    attachment,
+    inlineMarkdown: '![图](</host/files/a.png>)',
+    detail: '已发送',
+  }
+  assert.deepEqual(tool.output.render({}, linked), [
+    { type: 'text', text: renderResult(linked) },
+  ])
+  const fallback = { ok: true, attachment, detail: '没有官方链接时仍在工具结果里显示' }
+  assert.deepEqual(tool.output.render({}, fallback), [
     { type: 'image', attachment },
-    { type: 'text', text: '已把图片放进这次回答的工具结果' },
+    { type: 'text', text: '没有官方链接时仍在工具结果里显示' },
   ])
   // A failure has no picture to draw.
   assert.deepEqual(tool.output.render({}, { ok: false, error: '需要 file、screenshot 或 clipboard 之一' }), [

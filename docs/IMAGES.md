@@ -122,11 +122,11 @@ Windows PowerShell（WinForms）。不支持截图入口的平台不在输入区
 skill 需要先被发现和加载。对于一个「用户就是要看到这张图」的能力，
 稳定在场比可发现性更重要。
 
-桌面端与 Web 端通过连接器客户端包里的 `send_image` toolview 显示图片结果；
-iOS 客户端也按工具结果的图片块显示。成功结果还提供官方会话 Markdown 链接
-`inlineMarkdown`；DSH 桌面端、Web 端与 iOS 可把它直接放进助手最终回复，图片显示在过程折叠外。
-iOS 通过现有 Host 文件接口读取链接里的原图绝对路径，与桌面端使用同一份官方 Markdown 链接；
-旧 App 仍按工具结果图片显示。
+`send_image` 成功结果返回官方会话 Markdown 图片链接 `inlineMarkdown`；
+助手把它放进最终回复后，DSH 桌面端、Web 端与 iOS 都显示图片，且只显示这一处。
+iOS 通过现有 Host 文件接口读取链接里的原图绝对路径，与桌面端使用同一份官方 Markdown 链接。
+正常路径的工具结果只返回文字，不再重复携带图片块；只有旧 Host 无法生成官方链接时，
+工具结果才保留图片块兜底，这时旧 App 仍能看到图片。
 工具内部复用同一个脚本
 （`skills/send-image/send-image.mjs`）。
 
