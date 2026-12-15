@@ -259,11 +259,24 @@ public actor HTTPCarrier: DSHCarrier {
             throw DSHTransportError.httpStatus(http.statusCode, body: text)
         }
 
+        let jsonData: Data
+        if let contentType = http.value(forHTTPHeaderField: "Content-Type"),
+           contentType.lowercased().hasPrefix("multipart/form-data") {
+            guard let adapted = MultipartFormData.jsonEnvelope(from: data, contentType: contentType) else {
+                throw DSHTransportError.malformedResponse(
+                    "\(method): multipart response without a readable JSON envelope"
+                )
+            }
+            jsonData = adapted
+        } else {
+            jsonData = data
+        }
+
         let decoded: RPCResponseEnvelope<Value>
         do {
-            decoded = try JSONDecoder().decode(RPCResponseEnvelope<Value>.self, from: data)
+            decoded = try JSONDecoder().decode(RPCResponseEnvelope<Value>.self, from: jsonData)
         } catch {
-            let text = String(data: data, encoding: .utf8) ?? "<binary>"
+            let text = String(data: jsonData, encoding: .utf8) ?? "<binary>"
             throw DSHTransportError.malformedResponse(
                 "\(method): \(error) — body: \(text.prefix(400))"
             )

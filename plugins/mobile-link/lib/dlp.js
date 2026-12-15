@@ -349,10 +349,30 @@ export function pongFor(frame) {
   return { t: 'pong', ts: frame?.ts }
 }
 
+/**
+ * One value as it can travel in a JSON device frame.
+ *
+ * A Host that returns a byte field (`workspaceFiles/readBytes`) gives the
+ * connector a `Uint8Array`. `JSON.stringify` would turn that into an object
+ * with numeric keys, which the phone cannot decode as raw bytes. The relay
+ * protocol is JSON text, so bytes cross it as base64 — the same shape older
+ * Hosts already returned for these fields.
+ */
+function wireValue(value) {
+  if (value instanceof Uint8Array) return Buffer.from(value).toString('base64')
+  if (Array.isArray(value)) return value.map(wireValue)
+  if (value !== null && typeof value === 'object') {
+    const out = {}
+    for (const [key, item] of Object.entries(value)) out[key] = wireValue(item)
+    return out
+  }
+  return value
+}
+
 /** `{t:'res', ...}` mapped from a DSH `RemoteResult` (`{ok,value}|{ok:false,error}`). */
 export function resultFrame(dlpId, result, deviceId) {
   const base = { t: 'res', id: dlpId, deviceId }
-  if (result && result.ok === true) return { ...base, ok: true, value: result.value }
+  if (result && result.ok === true) return { ...base, ok: true, value: wireValue(result.value) }
   const error = result?.error
   return {
     ...base,

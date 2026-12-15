@@ -46,8 +46,19 @@ final class WorkspaceFileDownloaderTests: XCTestCase {
         var requestedOffsets: [Int] {
             lock.withLock {
                 calls.filter { $0.method == "workspaceFiles/readBytes" }
-                    .compactMap { ($0.args["range"] as? [String: Any])?["offset"] as? Int }
+                    .compactMap { Host.range(in: $0.args)["offset"] as? Int }
             }
+        }
+
+        /// Which shape this Host accepts. The default is the current shape;
+        /// a test can set `"range"` to model a Host older than 0.2.0-rc.2.
+        var byteWindowShape = "options"
+
+        static func range(in args: [String: Any]) -> [String: Any] {
+            if let options = args["options"] as? [String: Any] {
+                return options["range"] as? [String: Any] ?? [:]
+            }
+            return args["range"] as? [String: Any] ?? [:]
         }
 
         /// Waits until the host has answered `count` windows, and reports the
@@ -91,6 +102,14 @@ final class WorkspaceFileDownloaderTests: XCTestCase {
                 """)
 
             case "workspaceFiles/readBytes":
+                let shape = object["options"] != nil ? "options" : "range"
+                guard object["options"] == nil || object["range"] == nil,
+                      shape == byteWindowShape else {
+                    throw DSHRPCFailure(
+                        code: "gateway/arguments-invalid",
+                        message: "typert gateway: workspaceFiles/readBytes: args fields do not match the descriptor"
+                    )
+                }
                 let served = lock.withLock { () -> Int in
                     defer { failuresServed += 1 }
                     return failuresServed
@@ -101,7 +120,7 @@ final class WorkspaceFileDownloaderTests: XCTestCase {
                 guard !stalls else {
                     return try Self.decode(Value.self, #"{"offset":0,"data":"","eof":false}"#)
                 }
-                let range = object["range"] as? [String: Any] ?? [:]
+                let range = Self.range(in: object)
                 let offset = range["offset"] as? Int ?? 0
                 // `length`, not `limit`: the Host ignores a field it does not
                 // know, and refuses a window over its cap rather than trimming it.
@@ -201,10 +220,10 @@ final class WorkspaceFileDownloaderTests: XCTestCase {
 
         let reads = host.calls.filter { $0.method == "workspaceFiles/readBytes" }
         XCTAssertEqual(reads.count, 3, "one call per window")
-        let offsets = reads.map { ($0.args["range"] as? [String: Any])?["offset"] as? Int }
+        let offsets = reads.map { Host.range(in: $0.args)["offset"] as? Int }
         XCTAssertEqual(offsets, [0, WorkspaceFileDownloader.windowBytes, WorkspaceFileDownloader.windowBytes * 2])
         XCTAssertTrue(
-            reads.allSatisfy { (($0.args["range"] as? [String: Any])?["length"] as? Int) == WorkspaceFileDownloader.windowBytes },
+            reads.allSatisfy { (Host.range(in: $0.args)["length"] as? Int) == WorkspaceFileDownloader.windowBytes },
             "every window asks for exactly the deployment cap"
         )
     }
@@ -338,7 +357,7 @@ final class WorkspaceFileDownloaderTests: XCTestCase {
 
         let requested = host.calls
             .filter { $0.method == "workspaceFiles/readBytes" }
-            .compactMap { ($0.args["range"] as? [String: Any])?["length"] as? Int }
+            .compactMap { Host.range(in: $0.args)["length"] as? Int }
         XCTAssertEqual(requested.prefix(2), [WorkspaceFileDownloader.windowBytes, 1024 * 1024],
                        "the refusal must be answered by halving")
         XCTAssertEqual(requested.last, 1024 * 1024, "the accepted window is the deployment's cap")
@@ -366,5 +385,38 @@ final class WorkspaceFileDownloaderTests: XCTestCase {
         let data = try await downloader(host).data(scopeId: "s", path: "shot.png", cap: 1024 * 1024)
 
         XCTAssertEqual(data, content)
+    }
+
+    func testReadBytesStartsWithTheCurrentOptionsShape() async throws {
+        let host = Host(body: Data([0, 1, 2, 3]))
+        let client = DSHClient(carrier: host)
+
+        _ = try await client.workspaceFileReadBytes(
+            scopeId: "s", path: "report.pdf", offset: 0, length: 4)
+
+        let reads = host.calls.filter { $0.method == "workspaceFiles/readBytes" }
+        XCTAssertEqual(reads.count, 1)
+        XCTAssertNotNil(reads[0].args["options"])
+        XCTAssertNil(reads[0].args["range"], "new Hosts reject the top-level range")
+    }
+
+    func testALegacyHostIsProbedOnceThenRemembered() async throws {
+        let host = Host(body: Data([0, 1, 2, 3]))
+        host.byteWindowShape = "range"
+        let client = DSHClient(carrier: host)
+
+        _ = try await client.workspaceFileReadBytes(
+            scopeId: "s", path: "report.pdf", offset: 0, length: 4)
+        _ = try await client.workspaceFileReadBytes(
+            scopeId: "s", path: "report.pdf", offset: 0, length: 4)
+
+        let reads = host.calls.filter { $0.method == "workspaceFiles/readBytes" }
+        XCTAssertEqual(reads.count, 3, "one current-shape probe, then the remembered old shape")
+        XCTAssertNotNil(reads[0].args["options"])
+        XCTAssertNil(reads[0].args["range"])
+        XCTAssertNil(reads[1].args["options"])
+        XCTAssertNotNil(reads[1].args["range"])
+        XCTAssertNil(reads[2].args["options"], "the learned shape must not be probed again")
+        XCTAssertNotNil(reads[2].args["range"])
     }
 }

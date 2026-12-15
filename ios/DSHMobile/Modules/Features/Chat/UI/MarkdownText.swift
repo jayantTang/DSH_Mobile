@@ -1,6 +1,5 @@
 #if os(iOS)
 import DSHDesign
-import DSHKit
 import SwiftUI
 
 /// A block-level Markdown renderer tuned for chat transcripts.
@@ -56,8 +55,8 @@ public struct MarkdownText: View {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
 
-                case .image(let alt, let preview):
-                    MarkdownImageView(preview: preview, alt: alt)
+                case .image(let alt, let source):
+                    MarkdownImageView(source: source, alt: alt)
 
                 case .heading(let level, let content):
                     InlineMarkdown(text: content)
@@ -206,7 +205,7 @@ struct MarkdownBlock: Identifiable {
         case heading(level: Int, text: String)
         case code(language: String?, code: String)
         case listItem(marker: String, text: String)
-        case image(alt: String, preview: ContentBlock.ImageAttachment)
+        case image(alt: String, source: String)
         case quote(String)
         case table(headers: [String], rows: [[String]])
         case rule
@@ -264,7 +263,7 @@ struct MarkdownBlock: Identifiable {
 
             if let image = parseImage(trimmed) {
                 flushParagraph()
-                blocks.append(MarkdownBlock(id: index, kind: .image(alt: image.alt, preview: image.preview)))
+                blocks.append(MarkdownBlock(id: index, kind: .image(alt: image.alt, source: image.source)))
                 index += 1
                 continue
             }
@@ -331,12 +330,12 @@ struct MarkdownBlock: Identifiable {
         return blocks
     }
 
-    /// Parses one standalone Markdown image that carries the preview reference
-    /// in its `#dsh-preview=` fragment. Official DSH links keep the Host-local
-    /// path for desktop/Web; the phone reads the preview attachment instead.
-    private static func parseImage(
-        _ line: String
-    ) -> (alt: String, preview: ContentBlock.ImageAttachment)? {
+    /// Parses one standalone Markdown image whose destination is an absolute
+    /// Host file path. Official DSH links use this shape for local images;
+    /// desktop/Web read the path, and the phone reads the same path through the
+    /// Host file API. A trailing fragment is ignored so older links with
+    /// metadata still resolve.
+    private static func parseImage(_ line: String) -> (alt: String, source: String)? {
         let characters = Array(line)
         guard characters.count > 5, characters[0] == "!", characters[1] == "[" else { return nil }
         var index = 2
@@ -405,45 +404,11 @@ struct MarkdownBlock: Identifiable {
         index += 1
         guard characters[index...].allSatisfy(\.isWhitespace) else { return nil }
 
-        guard let hash = destination.firstIndex(of: "#") else { return nil }
-        let fragment = String(destination[destination.index(after: hash)...])
-        let rawPath = String(destination[..<hash])
+        var rawPath = destination
+        if let hash = rawPath.firstIndex(of: "#") { rawPath = String(rawPath[..<hash]) }
         let path = rawPath.removingPercentEncoding ?? rawPath
         guard isAbsoluteHostPath(path) else { return nil }
-        let prefix = "dsh-preview="
-        guard fragment.hasPrefix(prefix) else { return nil }
-        guard let preview = decodePreview(String(fragment.dropFirst(prefix.count))) else { return nil }
-        return (alt, preview)
-    }
-
-    /// The fragment is base64url JSON. Keep this list field-for-field in sync
-    /// with `iosPreviewFragment` in the connector's send_image tool.
-    private static func decodePreview(_ encoded: String) -> ContentBlock.ImageAttachment? {
-        var value = encoded
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        let padding = (4 - value.count % 4) % 4
-        if padding > 0 { value += String(repeating: "=", count: padding) }
-        guard let data = Data(base64Encoded: value) else { return nil }
-        guard let reference = try? JSONDecoder().decode(PreviewReference.self, from: data) else { return nil }
-        guard !reference.attachmentId.isEmpty, !reference.mediaType.isEmpty else { return nil }
-        return ContentBlock.ImageAttachment(
-            attachmentId: reference.attachmentId,
-            mediaType: reference.mediaType,
-            bytes: reference.bytes,
-            width: reference.width,
-            height: reference.height,
-            name: reference.name
-        )
-    }
-
-    private struct PreviewReference: Decodable {
-        let attachmentId: String
-        let mediaType: String
-        let bytes: Int?
-        let width: Int?
-        let height: Int?
-        let name: String?
+        return (alt, path)
     }
 
     private static func isAbsoluteHostPath(_ path: String) -> Bool {

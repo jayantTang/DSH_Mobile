@@ -154,6 +154,23 @@ test('resultFrame maps both DSH result branches', () => {
   assert.deepEqual(resultFrame('3', undefined, 'dev_1').error.code, 'gateway/failed')
 })
 
+test('resultFrame sends Host byte fields as base64 over the JSON relay link', () => {
+  const frame = resultFrame('4', {
+    ok: true,
+    value: {
+      offset: 0,
+      eof: false,
+      data: new Uint8Array([1, 2, 3]),
+      nested: { bytes: new Uint8Array([255, 0]) },
+    },
+  }, 'dev_1')
+
+  assert.equal(frame.value.data, 'AQID')
+  assert.deepEqual(frame.value.nested.bytes, '/wA=')
+  assert.deepEqual(JSON.parse(JSON.stringify(frame)).value.data, 'AQID',
+    'the frame must survive the relay’s JSON stringify')
+})
+
 test('StreamTable keeps identical DLP ids on different devices apart', () => {
   const table = new StreamTable()
   assert.equal(table.add({ deviceId: 'dev_1', dlpId: '2', muxId: 'a', endpoint: 'session/follow' }), true)

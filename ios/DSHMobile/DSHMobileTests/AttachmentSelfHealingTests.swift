@@ -246,63 +246,40 @@ final class AttachmentSelfHealingTests: XCTestCase {
 }
 
 /// 发图结果走官方会话 Markdown：iOS 必须把独立一行的图片链接解析成图片块。
-/// 实际取图由附件接口的仿真器用例验证；这里钉住链接形状与绝对路径约束。
+/// 实际取图由 Host 文件接口验证；这里钉住链接形状与绝对路径约束。
 @MainActor
 final class MarkdownImageBlockTests: XCTestCase {
-    private func previewFragment(
-        attachmentId: String = "att_test",
-        mediaType: String = "image/jpeg",
-        bytes: Int? = 68,
-        width: Int? = 1,
-        height: Int? = 1,
-        name: String? = "photo.png"
-    ) -> String {
-        var object: [String: Any] = [
-            "attachmentId": attachmentId,
-            "mediaType": mediaType,
-        ]
-        if let bytes { object["bytes"] = bytes }
-        if let width { object["width"] = width }
-        if let height { object["height"] = height }
-        if let name { object["name"] = name }
-        let data = try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-        return data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-
-    func testPreviewFragmentBecomesAnImageBlock() {
+    func testAbsoluteHostPathImageBecomesAnImageBlock() {
         let path = "/Users/jayanttang/.dsh/attachments/v1/files/aa/bb/dsh-image.png"
-        let fragment = previewFragment()
-        let blocks = MarkdownBlock.parse(
-            "![官方 Markdown 发图验证](<\(path)#dsh-preview=\(fragment)>)"
-        )
+        let blocks = MarkdownBlock.parse("![官方 Markdown 发图验证](<\(path)>)")
 
         XCTAssertEqual(blocks.count, 1)
-        guard case .image(let alt, let preview) = blocks[0].kind else {
+        guard case .image(let alt, let source) = blocks[0].kind else {
             return XCTFail("图片没有解析成图片块: \(blocks[0].kind)")
         }
         XCTAssertEqual(alt, "官方 Markdown 发图验证")
-        XCTAssertEqual(preview.attachmentId, "att_test")
-        XCTAssertEqual(preview.mediaType, "image/jpeg")
-        XCTAssertEqual(preview.bytes, 68)
-        XCTAssertEqual(preview.width, 1)
-        XCTAssertEqual(preview.height, 1)
-        XCTAssertEqual(preview.name, "photo.png")
+        XCTAssertEqual(source, path)
     }
 
-    func testImageWithoutPreviewFragmentStaysParagraph() {
-        let blocks = MarkdownBlock.parse("![图](</tmp/a.png>)")
-        guard case .paragraph = blocks.first?.kind else {
-            return XCTFail("没有预览引用的 Markdown 图片不应按附件加载")
+    func testPercentEncodedImagePathIsDecoded() {
+        let blocks = MarkdownBlock.parse("![图](</Users/me/.dsh/a%20b.png>)")
+
+        guard case .image(_, let source) = blocks.first?.kind else {
+            return XCTFail("图片没有解析成图片块")
         }
+        XCTAssertEqual(source, "/Users/me/.dsh/a b.png")
+    }
+
+    func testATrailingFragmentIsIgnoredForTheFilePath() {
+        let blocks = MarkdownBlock.parse("![图](</tmp/a.png#preview=ignored>)")
+        guard case .image(_, let source) = blocks.first?.kind else {
+            return XCTFail("带片段的旧链接仍应按路径显示")
+        }
+        XCTAssertEqual(source, "/tmp/a.png")
     }
 
     func testImageWithSurroundingTextStaysParagraph() {
-        let blocks = MarkdownBlock.parse(
-            "说明 ![图](</tmp/a.png#dsh-preview=\(previewFragment())>) 后文"
-        )
+        let blocks = MarkdownBlock.parse("说明 ![图](</tmp/a.png>) 后文")
         guard case .paragraph(let text) = blocks.first?.kind else {
             return XCTFail("行内图片不应吞掉正文")
         }
@@ -311,18 +288,9 @@ final class MarkdownImageBlockTests: XCTestCase {
     }
 
     func testRelativeImagePathIsNotTreatedAsHostFile() {
-        let blocks = MarkdownBlock.parse(
-            "![图](<relative/a.png#dsh-preview=\(previewFragment())>)"
-        )
+        let blocks = MarkdownBlock.parse("![图](<relative/a.png>)")
         guard case .paragraph = blocks.first?.kind else {
             return XCTFail("非绝对路径不构成官方 Host 图片链接")
-        }
-    }
-
-    func testBrokenPreviewFragmentStaysParagraph() {
-        let blocks = MarkdownBlock.parse("![图](</tmp/a.png#dsh-preview=not-base64>)")
-        guard case .paragraph = blocks.first?.kind else {
-            return XCTFail("损坏的预览引用不应被当作图片")
         }
     }
 }

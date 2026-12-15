@@ -106,6 +106,16 @@ public final class AttachmentImages {
         return cache
     }()
 
+    /// Official Markdown images named by an absolute Host path are not attachment
+    /// references. Keep their decoded bytes under the same session, so scrolling
+    /// the transcript does not download them again. A session switch changes the
+    /// key; files are immutable and content-addressed on the Host.
+    private let hostFileCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 32 * 1024 * 1024
+        return cache
+    }()
+
     /// session → attachment id → what to draw. Written only by the driver below.
     private var states: [String: [String: State]] = [:]
 
@@ -132,6 +142,10 @@ public final class AttachmentImages {
         "\(session)|\(attachmentId)"
     }
 
+    private func hostFileKey(_ path: String) -> String {
+        "\(key)|\(path)"
+    }
+
     private weak var store: (any ConnectionStatus)?
 
     public func attach(store: any ConnectionStatus) {
@@ -142,6 +156,28 @@ public final class AttachmentImages {
     /// The decoded image, when it has already been loaded.
     func cached(_ attachmentId: String) -> UIImage? {
         cache.object(forKey: bucketKey(key, attachmentId) as NSString)
+    }
+
+    /// The decoded bytes of one absolute-path image, when already fetched.
+    func cachedHostFileImage(_ path: String) -> UIImage? {
+        guard !path.isEmpty else { return nil }
+        return hostFileCache.object(forKey: hostFileKey(path) as NSString)
+    }
+
+    /// Load one absolute Host path through the existing file API. Official DSH
+    /// Markdown local images carry exactly this path; the phone reads the file
+    /// on demand instead of needing access to the computer's filesystem.
+    func loadHostFileImage(_ path: String, maxBytes: Int = 20 * 1024 * 1024) async throws -> UIImage {
+        guard !path.isEmpty else { throw HostFileImageError.invalidPath }
+        if let cached = cachedHostFileImage(path) { return cached }
+        guard let sessionId else { throw HostFileImageError.noSession }
+        guard let filesHost = store?.filesHost else { throw HostFileImageError.hostUnavailable }
+        let data = try await WorkspaceFileDownloader(client: filesHost)
+            .data(scopeId: sessionId, path: path, cap: maxBytes)
+        guard let image = UIImage(data: data) else { throw HostFileImageError.invalidImage }
+        let cost = image.cgImage.map { $0.width * $0.height * 4 } ?? data.count
+        hostFileCache.setObject(image, forKey: hostFileKey(path) as NSString, cost: cost)
+        return image
     }
 
     /// The size a previous decode established, when the wire metadata didn't
@@ -161,6 +197,7 @@ public final class AttachmentImages {
     public func clearAllCached() {
         cancelAllDrivers()
         cache.removeAllObjects()
+        hostFileCache.removeAllObjects()
         dimensions.clearAll()
         states.removeAll()
         flights.removeAll()
@@ -654,6 +691,22 @@ public final class AttachmentImages {
         for session in oldest { states.removeValue(forKey: session) }
         // 状态桶被裁掉的会话，待办也一起裁掉：没有状态可写的驱动不该继续登记。
         flights.prune(sessions: Set(states.keys))
+    }
+}
+
+enum HostFileImageError: LocalizedError {
+    case noSession
+    case hostUnavailable
+    case invalidPath
+    case invalidImage
+
+    var errorDescription: String? {
+        switch self {
+        case .noSession: return String(localized: "当前会话不可用，无法读取图片")
+        case .hostUnavailable: return String(localized: "电脑连接不可用，无法读取图片")
+        case .invalidPath: return String(localized: "图片路径无效")
+        case .invalidImage: return String(localized: "无法解码电脑上的图片")
+        }
     }
 }
 #endif

@@ -137,28 +137,6 @@ function inlineImageAlt(caption, name) {
 }
 
 /**
- * The preview reference a phone needs to draw a final-reply image.
- *
- * Desktop reads the official absolute path above. iOS cannot reach that path
- * and its `workspaceFiles/readBytes` response is binary on current Hosts, so
- * the same link carries the durable preview attachment in a URL fragment.
- * DSH's desktop `parseFileLink` ignores the fragment (it already strips `#`
- * before resolving the file); old apps and other Markdown readers ignore it
- * too. The payload is base64url JSON with the attachment fields the phone's
- * existing image loader already consumes.
- */
-function iosPreviewFragment(attachment) {
-  if (typeof attachment?.attachmentId !== 'string' || !attachment.attachmentId) return ''
-  if (typeof attachment.mediaType !== 'string' || !attachment.mediaType) return ''
-  const ref = { attachmentId: attachment.attachmentId, mediaType: attachment.mediaType }
-  for (const field of ['bytes', 'width', 'height']) {
-    if (Number.isFinite(attachment[field])) ref[field] = attachment[field]
-  }
-  if (typeof attachment.name === 'string' && attachment.name) ref.name = attachment.name
-  return Buffer.from(JSON.stringify(ref), 'utf8').toString('base64url')
-}
-
-/**
  * 读脚本生成的预览字节；预览不可用（没生成、读不到）时返回 null。
  *
  * 预览是「附加能力」：脚本可能因为 sips 失败只给出 `previewError`，而原图
@@ -286,9 +264,7 @@ export async function publish({
     try {
       const inlinePath = attachments.fileHostPath(original)
       if (typeof inlinePath === 'string' && inlinePath.length > 0) {
-        const preview = iosPreviewFragment(attachment)
-        const fragment = preview ? `#dsh-preview=${preview}` : ''
-        inlineMarkdown = `![${inlineImageAlt(caption, original.name ?? prepared.name)}](<${inlinePath}${fragment}>)`
+        inlineMarkdown = `![${inlineImageAlt(caption, original.name ?? prepared.name)}](<${inlinePath}>)`
       }
     } catch {
       /* 官方 Markdown 内嵌是附加能力；路径不可用时仍保留工具结果图片。 */
@@ -332,8 +308,8 @@ const description = [
   '并作为本次回答的工具结果出现在用户的 DSH 客户端（含 iOS 手机端）里，',
   '用户可点开放大——它不会变成一条用户消息，也不会触发新一轮回答。',
   '成功时结果还会附官方会话 Markdown 图片链接 `inlineMarkdown`；',
-  '在 DSH 桌面端/Web 端与新版 iOS，把该链接完整放进最终回复即可在过程折叠外直接显示图片，',
-  '工具结果图片仍保留。',
+  '在 DSH 桌面端/Web 端与 iOS，把该链接放进最终回复即可在过程折叠外直接显示图片，',
+  '工具结果图片仍保留给旧客户端。',
   '用 `file` 发送已有图片（截图、图表、渲染产物、设计稿）；',
   '用 `screenshot: true` 截取当前屏幕；用 `clipboard: true` 发送剪贴板里的图。',
   '适用于用户要求看图、需要目视确认，或你想用图片而非文字汇报的场景。',
@@ -404,7 +380,6 @@ export function renderResult(value) {
       : '图片已发送。'
     return typeof value.inlineMarkdown === 'string' && value.inlineMarkdown.length > 0
       ? `${text}\n\n在最终回复中直接包含这张图片：${value.inlineMarkdown}`
-        + '\n（请原样复制整条链接，包括 `#` 后的部分；iOS 靠它取图。）'
       : text
   }
   return `发送失败：${typeof value?.error === 'string' && value.error.trim().length > 0 ? value.error : '未知原因'}`

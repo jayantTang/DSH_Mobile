@@ -12,6 +12,14 @@ struct DSHClient: Sendable {
 
     public let carrier: any DSHCarrier
     public let capabilities: Set<String>
+    /// Which `workspaceFiles/readBytes` argument shape this host accepts.
+    ///
+    /// The shape is learned per connection (and shared by copies of this value).
+    /// DSH moved the byte window from a top-level `range` into `options.range`
+    /// in 0.2.0-rc.2; the gateway validates the descriptor field by field, so
+    /// both shapes cannot be sent together. Mirror the connector's probe: try
+    /// the current shape, and only a descriptor refusal justifies the older one.
+    private let workspaceByteReadShape = WorkspaceByteReadShapeMemory()
 
     public init(carrier: any DSHCarrier, capabilities: Set<String> = []) {
         self.carrier = carrier
@@ -642,21 +650,62 @@ struct DSHClient: Sendable {
     /// default) is refused with `workspace-file/too-large` rather than shortened,
     /// so a caller wanting a whole file pages until `eof` and shrinks its window
     /// if a deployment has a smaller cap.
+    ///
+    /// DSH 0.2.0-rc.2 moved that range under `options`; old hosts still accept
+    /// it at the top level. Probe the current shape once per connection and
+    /// remember either answer, exactly as the connector's file downloader does.
     public func workspaceFileReadBytes(
         scopeId: String,
         path: String,
         offset: Int,
         length: Int
     ) async throws -> JSONValue {
-        try await carrier.unary(
-            method: "workspaceFiles/readBytes",
-            args: WorkspaceFileRangeArgs(
-                workspaceFileScopeId: scopeId,
-                path: path,
-                range: .object(["offset": .int(offset), "length": .int(length)])
-            ),
-            as: JSONValue.self
-        )
+        let range: JSONValue = .object(["offset": .int(offset), "length": .int(length)])
+        if let shape = await workspaceByteReadShape.current() {
+            return try await workspaceFileReadBytes(
+                scopeId: scopeId, path: path, range: range, shape: shape)
+        }
+        do {
+            let value = try await workspaceFileReadBytes(
+                scopeId: scopeId, path: path, range: range, shape: .options)
+            await workspaceByteReadShape.record(.options)
+            return value
+        } catch let failure as DSHRPCFailure where failure.code == "gateway/arguments-invalid" {
+            let value = try await workspaceFileReadBytes(
+                scopeId: scopeId, path: path, range: range, shape: .range)
+            await workspaceByteReadShape.record(.range)
+            return value
+        }
+    }
+
+    private func workspaceFileReadBytes(
+        scopeId: String,
+        path: String,
+        range: JSONValue,
+        shape: WorkspaceByteReadShape
+    ) async throws -> JSONValue {
+        switch shape {
+        case .options:
+            return try await carrier.unary(
+                method: "workspaceFiles/readBytes",
+                args: WorkspaceFileReadBytesArgs(
+                    workspaceFileScopeId: scopeId,
+                    path: path,
+                    options: .init(range: range)
+                ),
+                as: JSONValue.self
+            )
+        case .range:
+            return try await carrier.unary(
+                method: "workspaceFiles/readBytes",
+                args: WorkspaceFileRangeArgs(
+                    workspaceFileScopeId: scopeId,
+                    path: path,
+                    range: range
+                ),
+                as: JSONValue.self
+            )
+        }
     }
 
     /// The working-tree change feed.
@@ -1046,6 +1095,30 @@ struct WorkspaceFileRangeArgs: Encodable, Sendable {
     public let workspaceFileScopeId: String
     public let path: String
     public let range: JSONValue?
+}
+
+private enum WorkspaceByteReadShape: Sendable {
+    case options
+    case range
+}
+
+private actor WorkspaceByteReadShapeMemory {
+    private var shape: WorkspaceByteReadShape?
+
+    func current() -> WorkspaceByteReadShape? { shape }
+
+    func record(_ shape: WorkspaceByteReadShape) { self.shape = shape }
+}
+
+/// DSH 0.2.0-rc.2's `workspaceFiles/readBytes` argument shape.
+struct WorkspaceFileReadBytesArgs: Encodable, Sendable {
+    public let workspaceFileScopeId: String
+    public let path: String
+    let options: Options
+
+    struct Options: Encodable, Sendable {
+        let range: JSONValue
+    }
 }
 
 struct WorkspaceFileRelatedArgs: Encodable, Sendable {

@@ -123,11 +123,10 @@ skill 需要先被发现和加载。对于一个「用户就是要看到这张�
 稳定在场比可发现性更重要。
 
 桌面端与 Web 端通过连接器客户端包里的 `send_image` toolview 显示图片结果；
-旧 iOS 客户端继续按工具结果的图片块显示。成功结果还提供官方会话 Markdown 链接
-`inlineMarkdown`；DSH 桌面端、Web 端与新版 iOS 可把它直接放进助手最终回复，图片显示在过程折叠外。
-链接保留 Host 上的原图绝对路径，并在 `#dsh-preview=` 片段里携带预览附件引用；
-桌面端按路径取图（解析时会忽略片段），iOS 用该引用走现有的 `session/attachment` 取图与缓存，
-不需要手机访问电脑文件路径，也不改变旧客户端的工具结果图片。
+iOS 客户端也按工具结果的图片块显示。成功结果还提供官方会话 Markdown 链接
+`inlineMarkdown`；DSH 桌面端、Web 端与 iOS 可把它直接放进助手最终回复，图片显示在过程折叠外。
+iOS 通过现有 Host 文件接口读取链接里的原图绝对路径，与桌面端使用同一份官方 Markdown 链接；
+旧 App 仍按工具结果图片显示。
 工具内部复用同一个脚本
 （`skills/send-image/send-image.mjs`）。
 
