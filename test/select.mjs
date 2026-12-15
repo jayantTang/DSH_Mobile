@@ -65,7 +65,10 @@ if (req) {
     console.log('没有改动文件；不猜套件。')
     process.exit(0)
   }
-  selected = suites.filter((suite) => files.some((file) => matchesPath(file, suite.paths ?? [])))
+  // `--affected` narrows the current selection; it must not throw away an
+  // explicit `--layer` filter. The pre-push gate asks for unit/static/compile
+  // only and leaves UI/physical suites to the release path.
+  selected = selected.filter((suite) => files.some((file) => matchesPath(file, suite.paths ?? [])))
   if (!selected.length) {
     console.error(`没有套件匹配这些改动：${files.join(', ')}`)
     process.exit(2)
