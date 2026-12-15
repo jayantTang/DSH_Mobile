@@ -251,46 +251,46 @@ final class AttachmentSelfHealingTests: XCTestCase {
 final class MarkdownImageBlockTests: XCTestCase {
     func testAbsoluteHostPathImageBecomesAnImageBlock() {
         let path = "/Users/jayanttang/.dsh/attachments/v1/files/aa/bb/dsh-image.png"
-        let blocks = MarkdownBlock.parse("![官方 Markdown 发图验证](<\(path)>)")
+        let blocks = MarkdownBlock.parse("![Official markdown image](<\(path)>)")
 
         XCTAssertEqual(blocks.count, 1)
         guard case .image(let alt, let source) = blocks[0].kind else {
-            return XCTFail("图片没有解析成图片块: \(blocks[0].kind)")
+            return XCTFail("image was not parsed as an image block: \(blocks[0].kind)")
         }
-        XCTAssertEqual(alt, "官方 Markdown 发图验证")
+        XCTAssertEqual(alt, "Official markdown image")
         XCTAssertEqual(source, path)
     }
 
     func testPercentEncodedImagePathIsDecoded() {
-        let blocks = MarkdownBlock.parse("![图](</Users/me/.dsh/a%20b.png>)")
+        let blocks = MarkdownBlock.parse("![Image](</Users/me/.dsh/a%20b.png>)")
 
         guard case .image(_, let source) = blocks.first?.kind else {
-            return XCTFail("图片没有解析成图片块")
+            return XCTFail("image was not parsed as an image block")
         }
         XCTAssertEqual(source, "/Users/me/.dsh/a b.png")
     }
 
     func testATrailingFragmentIsIgnoredForTheFilePath() {
-        let blocks = MarkdownBlock.parse("![图](</tmp/a.png#preview=ignored>)")
+        let blocks = MarkdownBlock.parse("![Image](</tmp/a.png#preview=ignored>)")
         guard case .image(_, let source) = blocks.first?.kind else {
-            return XCTFail("带片段的旧链接仍应按路径显示")
+            return XCTFail("an old link with a fragment should still resolve by path")
         }
         XCTAssertEqual(source, "/tmp/a.png")
     }
 
     func testImageWithSurroundingTextStaysParagraph() {
-        let blocks = MarkdownBlock.parse("说明 ![图](</tmp/a.png>) 后文")
+        let blocks = MarkdownBlock.parse("before ![Image](</tmp/a.png>) after")
         guard case .paragraph(let text) = blocks.first?.kind else {
-            return XCTFail("行内图片不应吞掉正文")
+            return XCTFail("an inline image must not swallow its paragraph")
         }
-        XCTAssertTrue(text.contains("说明"))
-        XCTAssertTrue(text.contains("后文"))
+        XCTAssertTrue(text.contains("before"))
+        XCTAssertTrue(text.contains("after"))
     }
 
     func testRelativeImagePathIsNotTreatedAsHostFile() {
-        let blocks = MarkdownBlock.parse("![图](<relative/a.png>)")
+        let blocks = MarkdownBlock.parse("![Image](<relative/a.png>)")
         guard case .paragraph = blocks.first?.kind else {
-            return XCTFail("非绝对路径不构成官方 Host 图片链接")
+            return XCTFail("a relative path is not an official Host image link")
         }
     }
 }

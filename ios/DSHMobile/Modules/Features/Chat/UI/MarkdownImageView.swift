@@ -87,7 +87,7 @@ struct MarkdownImageView: View {
         } else {
             HStack(spacing: DSHTheme.Spacing.tight) {
                 ProgressView()
-                Text("正在从电脑读取图片…")
+                Text("正在从电脑读取…")
                     .font(DSHTheme.Typography.caption)
                     .foregroundStyle(DSHTheme.labelSecondary)
             }
@@ -98,7 +98,7 @@ struct MarkdownImageView: View {
                     .fill(DSHTheme.codeBackground)
             )
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("正在从电脑读取图片")
+            .accessibilityLabel("正在从电脑读取…")
             .accessibilityIdentifier("markdown.image.loading")
         }
     }

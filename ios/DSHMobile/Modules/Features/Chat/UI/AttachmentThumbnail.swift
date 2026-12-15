@@ -13,15 +13,6 @@ struct AttachmentThumbnail: View {
     let attachment: ContentBlock.ImageAttachment
     /// Longest side on screen, so a tall phone screenshot does not take over.
     var maxHeight: CGFloat = 260
-    /// The element identifier callers and tests use for the image itself.
-    ///
-    /// The agent's final Markdown image and a tool-result image can be in the
-    /// same screen; the default keeps the tool-card identity while Markdown
-    /// gets its own.
-    var identifier: String = "attachment.image"
-    /// The Markdown image's alt text, when a caller has one. Without it the
-    /// accessible name stays the attachment's display name.
-    var label: String? = nil
 
     @Environment(AttachmentImages.self) private var images
     /// The picture being previewed, with its bytes already in hand.
@@ -81,7 +72,7 @@ struct AttachmentThumbnail: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier(identifier)
+                .accessibilityIdentifier("attachment.image")
                 .accessibilityLabel(attachmentLabel)
                 .accessibilityHint("打开查看大图")
             } else {
@@ -129,11 +120,8 @@ struct AttachmentThumbnail: View {
     #endif
 
     private var attachmentLabel: String {
-        if let label, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return label
-        }
         // Never surfaces the agent marker: it is a routing signal, not a name.
-        return ChatTimeline.displayName(attachment) ?? "图片"
+        ChatTimeline.displayName(attachment) ?? "图片"
     }
 
     /// The box the picture will occupy: a failure with a way out, or a spinner.
@@ -169,7 +157,7 @@ struct AttachmentThumbnail: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("\(identifier).retry")
+            .accessibilityIdentifier("attachment.image.retry")
             // 失败原因只进无障碍标签与诊断，不铺在界面上。
             .accessibilityLabel(String(localized: "图片加载失败，点按重试（\(reason)）"))
         } else {
@@ -187,7 +175,7 @@ struct AttachmentThumbnail: View {
             // 吞掉，VoiceOver 与用例都拿不到"这张图正在加载"这件事。
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(String(localized: "正在加载图片"))
-            .accessibilityIdentifier("\(identifier).loading")
+            .accessibilityIdentifier("attachment.image.loading")
         }
     }
 }

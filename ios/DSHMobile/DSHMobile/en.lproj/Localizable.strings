@@ -993,3 +993,9 @@ It is registered as a workspace first, so a new group appears in the desktop sid
 "删除" = "Delete";
 "手机 App 需要更新" = "The phone app needs an update";
 "当前 %@，需要 %@ 或更高；点按打开 TestFlight" = "Running %1$@; %2$@ or newer required. Tap to open TestFlight.";
+
+/* Local Markdown image loading through the Host file API */
+"当前会话不可用，无法读取图片" = "No active session is available to read the image";
+"电脑连接不可用，无法读取图片" = "The computer is not connected; the image cannot be read";
+"图片路径无效" = "The image path is invalid";
+"无法解码电脑上的图片" = "The image on the computer could not be decoded";
