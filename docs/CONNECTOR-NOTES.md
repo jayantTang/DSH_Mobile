@@ -96,3 +96,25 @@ DSH 0.3 把 `clientId` 绑在打开 `$events` 的认证 Peer 上。`$events/resu
 - mux 存活且端点地址未变时，`refresh()` 复用当前 cookie，不再重新登录；
 - 强制登录换了 cookie 时，关闭旧 mux，让各设备重开 `$events` 时用新 Peer 重建；
 - 打开 mux 时若有认证刷新尚未完成，先等它结束；凭据中途改变则关闭本次连接并重试。
+
+## 8. Directory-flow slots have two owners across DSH generations
+
+The connector's bundle patch disables `directory-picker-auto` and mounts the
+browse backend directly, because `directoryPicker/list` (the phone's directory
+browser) exists only on the browse backend. In DSH 0.2 the browse client also
+filled the workspace directory-flow slots. DSH 0.3.0-rc.2 moved those
+occupancies into `directory-picker-auto`'s browser half and left the browse
+client registering only the `directory.browser.web` Factory. With auto
+disabled, all three slots are empty and the desktop "add workspace" entries
+disappear.
+
+`plugins/mobile-link/lib/client.js` therefore fills them only when the host
+offers the browse surface as a `directory.browser.web` Factory (0.3's shape)
+and all three slots are empty: it registers the unified `directory.browser`
+Factory, routed to `directory.browser.web`, and occupies the three slots with
+it. Old hosts — including 0.2.2-rc.5, which also declares all three slots — do
+not register that Factory and their browse client already occupies the slots,
+so nothing is registered there. The registrations belong to the connector
+client's fiber and are removed on disable/unload. Since client plugins activate
+concurrently, when the Factory is not there yet the check reruns after
+`ctx.loader.await()` settles the client graph.

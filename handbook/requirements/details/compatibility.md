@@ -33,3 +33,10 @@
 - 旧 App 只解码已知字段，新增字段被忽略；因此必须先在 App 发布支持该字段的版本，连接器再逐步提高最低构建号，不能通过断开连接迫使旧 App 升级。
 - 连接器面板用已有的设备客户端版本信息先显示低版本提示；手机端提示需要 App 读取握手字段并在连接或会话界面展示 TestFlight 入口。
 - 最低构建号读取失败、字段缺失或格式错误时按不提示处理；不要据此把连接判为失败或触发重试循环。
+
+## SR-10.06 宿主目录选择器兼容
+
+- DSH 0.3.0-rc.2 把目录流程占用的归属从 browse 客户端包移到 `dsh-host-directory-picker-auto` 的浏览器半部：browse 客户端只注册 `directory.browser.web` Factory，三个 directory-flow slot 由 auto 客户端占用。连接器为手机目录浏览禁用 auto、直接挂载 browse 后，这三个 slot 在新宿主上无人占用，「添加工作区」入口消失。
+- 职责归属：谁固定 browse 后端，谁补齐新宿主的目录流程占用。连接器注册统一入口 `directory.browser`（只转发到 `directory.browser.web`）并占用三个 slot；旧宿主的两处占用仍由 browse 客户端自己注册，不重复占用。
+- 新宿主只按 browse 表面是否以 `directory.browser.web` Factory 提供判断（0.2.2-rc.5 也有三个 directory-flow slot，但 browse 客户端仍自己占槽、不注册该 Factory），不读版本号。占用与统一入口挂在连接器客户端的 fiber 上，卸载即撤销。
+- 不修改宿主包与 profile；browse 后端与手机 `directoryPicker/list`、`directoryPicker/createDirectory` 的调用不变。

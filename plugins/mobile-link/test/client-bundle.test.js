@@ -302,6 +302,56 @@ function makeCtx({ registerThrows = false, localeActive = null, localeCatalog = 
 }
 
 /**
+ * DSH 0.3 的 slot 表面：声明式 inject、entries 查询、registerFactory，以及
+ * browse 的 `directory.browser.web` Factory。`browseFactory:false` 就是旧宿主
+ * （0.2.2-rc.5 也有三个 directoryFlow 槽位，但没有这个 Factory；browse 客户端自己占槽）。
+ */
+function makeNewHostCtx({ browseFactory = true } = {}) {
+  const { ctx, state } = makeCtx()
+  const declared = new Set([
+    'conversation.input.left', 'tool.call.toolview', 'sidebar.footer.action', 'shell.overlay',
+    'conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow',
+    'workspace.picker.directoryFlow',
+  ])
+  state.factories = []
+  state.browseFactory = browseFactory
+  ctx.slots = {
+    inject(key, callback) {
+      state.slotKeys.push(key)
+      if (!declared.has(key)) return () => {}
+      const dispose = callback()
+      if (typeof dispose === 'function') state.cleanups.push(dispose)
+      return () => {}
+    },
+    entries(key) {
+      return state.slots.filter((slot) => slot.spec.name === key)
+    },
+    snapshot(root) {
+      return root === 'factory:directory.browser.web' && state.browseFactory
+        ? [{ type: 'factory', name: 'directory.browser.web' }]
+        : []
+    },
+    register(spec, component) {
+      const entry = { spec, component }
+      state.slots.push(entry)
+      return () => {
+        const index = state.slots.indexOf(entry)
+        if (index >= 0) state.slots.splice(index, 1)
+      }
+    },
+    registerFactory(options, component) {
+      const record = { options, component }
+      state.factories.push(record)
+      return () => {
+        const index = state.factories.indexOf(record)
+        if (index >= 0) state.factories.splice(index, 1)
+      }
+    },
+  }
+  return { ctx, state }
+}
+
+/**
  * 把元素树"渲染"出来：本测试的假 React 不自己渲染函数组件，所以遇到函数类型就调用它。
  * 这样断言看的就是真实渲染结果（官方组件替身返回的对象），而不是未展开的元素。
  */
@@ -996,6 +1046,86 @@ test('without the official primitives the mobile panel is not registered, and th
   assert.match(state.warnings.join('\n'), /官方原子组件不可用/)
 })
 
+test('DSH 0.3：补齐三个目录流程占用并注册 directory.browser → browse.web 的统一入口', async () => {
+  const { document } = makeDom()
+  const { api } = loadBundle({ document })
+  const { ctx, state } = makeNewHostCtx()
+  api.apply(ctx)
+  await flush()
+
+  const flowSlots = state.slots.filter((slot) => slot.spec.name.endsWith('.directoryFlow'))
+  assert.deepEqual(flowSlots.map((slot) => slot.spec.name).sort(), [
+    'conversation.hero.workspace.directoryFlow',
+    'sidebar.workspaces.directoryFlow',
+    'workspace.picker.directoryFlow',
+  ])
+  const own = {
+    open: true, busy: false,
+    onPicked: () => {}, onCancel: () => {}, onError: () => {},
+  }
+  const factory = state.factories.find((record) => record.options.name === 'directory.browser')
+  assert.ok(factory, '缺了统一入口，三个槽位里就没有可渲染的 provider')
+  assert.equal(factory.options.scope, 'root')
+  const injected = factory.options.inject()
+  assert.equal(injected.surface, 'directory.browser.web')
+
+  const calls = []
+  const rendered = factory.component({
+    ...own,
+    surface: factory.options.inject().surface,
+    renderFactorySlot: (name, props, options) => (calls.push({ name, props, options }), { name }),
+  })
+  assert.deepEqual(rendered, { name: 'directory.browser.web' })
+  assert.equal(calls[0].name, 'directory.browser.web')
+  assert.equal(JSON.stringify(calls[0].props), JSON.stringify(own))
+  assert.equal(calls[0].options.fallback, null)
+
+  const sidebar = flowSlots.find((slot) => slot.spec.name === 'sidebar.workspaces.directoryFlow')
+  sidebar.component({
+    ...own,
+    renderFactorySlot: (name, props, options) => (calls.push({ name, props, options }), { name }),
+  })
+  assert.equal(calls[1].name, 'directory.browser')
+  assert.equal(JSON.stringify(calls[1].props), JSON.stringify(own))
+
+  state.dispose()
+  assert.equal(state.slots.filter((slot) => slot.spec.name.endsWith('.directoryFlow')).length, 0,
+    '禁用连接器后，补上的目录流程占用必须一起撤销')
+  assert.equal(state.factories.length, 0)
+})
+
+test('旧宿主没有 browse Factory、或目录流程已有占用时，不抢注册', async () => {
+  const old = makeNewHostCtx({ browseFactory: false })
+  const { api: oldApi } = loadBundle({ document: makeDom().document })
+  oldApi.apply(old.ctx)
+  await flush()
+  assert.equal(old.state.slots.filter((slot) => slot.spec.name.endsWith('.directoryFlow')).length, 0)
+  assert.equal(old.state.factories.length, 0)
+
+  const taken = makeNewHostCtx()
+  taken.state.slots.push({
+    spec: { name: 'sidebar.workspaces.directoryFlow' },
+    component: () => null,
+  })
+  const { api: takenApi } = loadBundle({ document: makeDom().document })
+  takenApi.apply(taken.ctx)
+  await flush()
+  assert.equal(taken.state.slots.filter((slot) => slot.spec.name.endsWith('.directoryFlow')).length, 1)
+  assert.equal(taken.state.factories.length, 0)
+})
+
+test('DSH 0.3 冷启动：browse Factory 晚于连接器出现时，等 loader 空闲后再补齐', async () => {
+  const { api } = loadBundle({ document: makeDom().document })
+  const { ctx, state } = makeNewHostCtx({ browseFactory: false })
+  ctx.loader = { await: async () => { state.browseFactory = true } }
+  api.apply(ctx)
+  assert.equal(state.slots.filter((slot) => slot.spec.name.endsWith('.directoryFlow')).length, 0)
+  await flush()
+  await flush()
+  assert.equal(state.slots.filter((slot) => slot.spec.name.endsWith('.directoryFlow')).length, 3)
+  assert.equal(state.factories.filter((record) => record.options.name === 'directory.browser').length, 1)
+})
+
 test('disabling the plugin takes the entry, the panel and the timers with it', async () => {
   const { document, nodes } = makeDom()
   const fetch = makeFetch()
@@ -1024,12 +1154,14 @@ test('a hot reload does not steal the new panel stylesheet', async () => {
   // 上一代退场时若无条件节点删除，新面板就变成没有样式的裸 HTML（2026-10-17 实测到）。
   const { document, nodes } = makeDom()
   const fetch = makeFetch()
-  const first = loadBundle({ document, fetchImpl: fetch.impl })
+  // 两代各自固定一个不同的时钟：样式所有权 token 含 Date.now()，测试不能靠
+  // 两次 apply 恰好跨毫秒才能区分（快速执行时它们会同毫秒而互相误删）。
+  const first = loadBundle({ document, fetchImpl: fetch.impl, clock: { value: 1000 } })
   const ctxOne = makeCtx()
   first.api.apply(ctxOne.ctx)
   await flush()
 
-  const second = loadBundle({ document, fetchImpl: fetch.impl })
+  const second = loadBundle({ document, fetchImpl: fetch.impl, clock: { value: 2000 } })
   const ctxTwo = makeCtx()
   second.api.apply(ctxTwo.ctx)
   await flush()

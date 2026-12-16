@@ -75,6 +75,10 @@
   name: '@deepseek-ai/dsh-host-directory-picker-auto'
   disabled: true
 
+# DSH 0.3 起 browse 客户端只注册 directory.browser.web Factory，三个目录流程
+# slot 的占用改由被上面停用的 auto 客户端负责。连接器客户端在新宿主上补
+# directory.browser 统一入口并占用三个 slot（见 lib/client.js
+# installDirectoryFlowBridge），旧宿主仍由 browse 客户端自己占槽，不重复。
 - insert:
     - id: directory-picker-browse
       name: '@deepseek-ai/dsh-host-directory-picker-browse'

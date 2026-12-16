@@ -2,7 +2,7 @@
 
 > 由 `node test/coverage/check-test-coverage.mjs` 生成。✅ 精确测试；🔵 静态策略；✍️ 人工待验收；🟠 只是套件级映射，不得当作已完成。
 
-汇总：共 74 条 · ✅ verified 56 · 🔵 static 5 · ✍️ manual 0 · 🟡 partial 0 · 🟠 suite-only 13 · ❌ gap 0
+汇总：共 75 条 · ✅ verified 57 · 🔵 static 5 · ✍️ manual 0 · 🟡 partial 0 · 🟠 suite-only 13 · ❌ gap 0
 
 | SR | 状态 | 精确测试证据 | 负责套件 | 缺口 |
 |---|---|---|---|---|
@@ -77,6 +77,7 @@
 | SR-10.03 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
 | SR-10.04 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
 | SR-10.05 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
+| SR-10.06 | ✅ verified | `plugins/mobile-link/test/client-bundle.test.js`：`DSH 0.3：补齐三个目录流程占用并注册 directory.browser → browse.web 的统一入口` | `requirements` |  |
 | SR-11.01 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
 | SR-11.02 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |
 | SR-11.03 | 🟠 suite-only | — | `requirements` | 只有套件级映射，未逐测试 |

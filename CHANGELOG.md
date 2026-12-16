@@ -4,6 +4,11 @@
 [语义化版本](https://semver.org/lang/zh-CN/)。三处部署（App / 连接器 / 中转）的组合见
 [`docs/VERSIONING.md`](docs/VERSIONING.md)。
 
+## 连接器 0.9.1 — 2026-12-16（DSH 0.3 目录流程兼容：恢复添加工作区入口）
+
+- DSH 0.3.0-rc.2 把三个目录流程槽位的占用从 browse 客户端包移到 `directory-picker-auto` 的浏览器半部。连接器为手机浏览目录停用了 auto，新宿主上这三个槽位因此无人占用，桌面端侧栏「添加工作区」及另外两个目录入口消失。
+- 连接器客户端只在宿主以 `directory.browser.web` Factory 提供 browse 表面且三个目录流程槽位都为空时，注册 `directory.browser` 统一入口并占用三个槽位，转发到官方 browse 对话框；browse 后端不变，手机端 `directoryPicker/list` 与 `directoryPicker/createDirectory` 保留。旧宿主（包括同样有三个槽位但没有该 Factory 的 0.2.2-rc.5）的占位仍由 browse 客户端自己注册，不重复占用；卸载连接器时占用撤销。
+
 ## 连接器 0.9.0 — 2026-12-14（并入发图、桌面看图、面板内更新与移动端最低构建号）
 
 - `dsh-plugin-send-image` 已并入连接器：`send_image` 工具、桌面截图入口、剪贴板与文件发图随连接器安装；旧发图插件停止发布；旧包即使仍安装也会由连接器自动停用，用户无需卸载。

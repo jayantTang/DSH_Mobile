@@ -530,5 +530,11 @@
       "path": "ios/DSHMobile/Modules/Features/Chat/Tests/DomainTests/ChatModelTailHoldTests.swift",
       "contains": "test_a_finished_summary_does_not_trust_a_stale_open_cache"
     }
+  ],
+  "SR-10.06": [
+    {
+      "path": "plugins/mobile-link/test/client-bundle.test.js",
+      "contains": "DSH 0.3：补齐三个目录流程占用并注册 directory.browser → browse.web 的统一入口"
+    }
   ]
 }

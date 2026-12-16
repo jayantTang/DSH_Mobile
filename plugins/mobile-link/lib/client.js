@@ -2817,6 +2817,95 @@ function installSendImageClient(ctx, React, primitives, ui) {
   }
 }
 
+/**
+ * DSH 0.3 把三个 directoryFlow 槽位的占用从 browse 表面包移到
+ * directory-picker-auto 的浏览器半部。连接器为了手机浏览目录在 bundle patch
+ * 里停用了 auto 并直接挂 browse 后端，所以新宿主上这三个槽位没有人填，
+ * 桌面端「添加工作区」等入口随之消失。
+ *
+ * 这里补回 auto 浏览器半部做过的事：注册统一入口 directory.browser，并把
+ * 三个槽位指向官方 browse 对话框（directory.browser.web）。只在宿主以
+ * Factory 形式提供 browse 表面（directory.browser.web）时生效——这是新结构；
+ * 旧宿主（含 0.2.2-rc.5）的 browse 客户端自己占槽，这里不动。所有注册都挂在
+ * 调用方 fiber 上，禁用或卸载连接器时自动撤销。
+ */
+const DIRECTORY_FLOW_SLOTS = [
+  'conversation.hero.workspace.directoryFlow',
+  'sidebar.workspaces.directoryFlow',
+  'workspace.picker.directoryFlow',
+]
+
+function DirectoryBrowserFlow(props) {
+  return props.renderFactorySlot(props.surface, {
+    open: props.open,
+    busy: props.busy,
+    onPicked: props.onPicked,
+    onCancel: props.onCancel,
+    onError: props.onError,
+  }, { fallback: null })
+}
+
+function DirectoryBrowserOutlet(props) {
+  return props.renderFactorySlot('directory.browser', {
+    open: props.open,
+    busy: props.busy,
+    onPicked: props.onPicked,
+    onCancel: props.onCancel,
+    onError: props.onError,
+  }, { fallback: null })
+}
+
+function hasDirectoryBrowseFactory(ctx) {
+  try {
+    const nodes = ctx.slots.snapshot('factory:directory.browser.web')
+    return Array.isArray(nodes) && nodes.length > 0
+  } catch {
+    return false
+  }
+}
+
+function installDirectoryFlowBridge(ctx) {
+  if (typeof ctx?.slots?.inject !== 'function' || typeof ctx?.slots?.registerFactory !== 'function') return
+  try {
+    const install = () => {
+      // 新宿主的 browse 客户端只注册 directory.browser.web Factory，不占 slot
+      // （0.3.0-rc.2 的接口）。旧宿主（含 0.2.2-rc.5）没有这个 Factory，browse
+      // 客户端自己占槽；它虽也声明了第三个槽位，不能仅凭槽位是否存在判断。
+      if (!hasDirectoryBrowseFactory(ctx)) return
+      ctx.slots.inject(DIRECTORY_FLOW_SLOTS[2], () => {
+        if (!DIRECTORY_FLOW_SLOTS.every((name) => ctx.slots.entries(name).length === 0)) return
+        const disposers = [ctx.slots.registerFactory({
+          name: 'directory.browser',
+          scope: 'root',
+          inject: () => ({ surface: 'directory.browser.web' }),
+        }, DirectoryBrowserFlow)]
+        for (const name of DIRECTORY_FLOW_SLOTS) {
+          disposers.push(ctx.slots.inject(name, () => ctx.slots.register({ name }, DirectoryBrowserOutlet)))
+        }
+        return () => {
+          for (const dispose of disposers.reverse()) dispose()
+        }
+      })
+    }
+    if (hasDirectoryBrowseFactory(ctx)) {
+      install()
+      return
+    }
+    // 冷启动时客户端插件并行激活，browse 客户端可能还没注册 Factory。
+    // loader.await() 等整个客户端图落定后再判一次接口；禁用时 alive 阻止补注册。
+    const loader = ctx.loader
+    if (!loader || typeof loader.await !== 'function') return
+    let alive = true
+    ctx.effect(() => () => { alive = false })
+    Promise.resolve().then(() => loader.await()).then(() => {
+      if (!alive) return
+      install()
+    }, () => {})
+  } catch (error) {
+    report(ctx, `目录选择入口没注册上：${describe(error)}`)
+  }
+}
+
 window.__ModuleLoader__.load({
   id: 'dsh-plugin-mobile-link',
   factory: (require) => {
@@ -2833,6 +2922,7 @@ window.__ModuleLoader__.load({
     /** 两个入口各自降级：一个注册不上，另一个仍然可用。 */
     function apply(ctx) {
       LOCALE = resolveLocale(ctx)
+      installDirectoryFlowBridge(ctx)
       // 发图与截图入口跟移动连接面板同一包，但各自注册、各自失败降级。
       try {
         installSendImageClient(ctx, React, ui, ui)

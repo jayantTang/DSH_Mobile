@@ -111,6 +111,12 @@ Web 客户端**没有注册表，用构建号 `yyyyMMdd.HHmm`（北京时间）�
    插件按接口是否存在选择路径，不读宿主版本号；两条路径都不可用时失败关闭并给出可读原因。
    新版本插件继续加载在旧宿主上，旧宿主不由当前宿主的接口反推。要求条目见 IR-10 的
    SR-10.04。
+8. **目录流程占用随宿主接口分代**：DSH 0.3.0-rc.2 起 browse 客户端只注册
+   `directory.browser.web` Factory，三个 directory-flow slot 由 `directory-picker-auto`
+   的浏览器半部占用。连接器为手机浏览目录停用 auto 后，客户端按 browse 表面是否以
+   `directory.browser.web` Factory 提供判定新宿主，补齐 `directory.browser`
+   统一入口和三个占用；旧宿主由 browse 客户端自己占用，不重复注册。要求条目见 IR-10 的
+   SR-10.06。
 
 ### 当前的真实缺口
 
