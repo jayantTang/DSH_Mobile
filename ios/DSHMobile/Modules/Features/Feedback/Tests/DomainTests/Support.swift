@@ -146,12 +146,13 @@ class FeedbackCenterTestCase: XCTestCase {
         interval: TimeInterval = 0,
         url: URL? = nil,
         token: String? = nil,
-        rowLimits: FeedbackMirrorLimits? = nil
+        rowLimits: FeedbackMirrorLimits? = nil,
+        scopeKey: String? = nil
     ) -> FeedbackCenter {
         let target = url ?? stub.baseURL
         return FeedbackCenter(store: store, minimumRefreshInterval: interval, endpointProvider: {
             FeedbackCenter.Endpoint(url: target, deviceToken: token)
-        }, rowLimits: rowLimits)
+        }, rowLimits: rowLimits, scopeKey: scopeKey)
     }
 
     /// A mirror with one owner reply it has not read and one unread notice.

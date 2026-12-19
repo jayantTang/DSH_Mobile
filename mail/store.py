@@ -73,6 +73,18 @@ def my_side(user_letter: bool, caller_is_team: bool) -> str:
     return "owner" if (user_letter and caller_is_team) else "user"
 
 
+def ticket_account_allowed(thread_account_id: str | None,
+                           caller_account_id: str | None) -> bool:
+    """取件凭据不能带人跨账号：已归属账号的线程只给同账号；匿名线程仍凭票。
+
+    取件凭据是持有者凭证（匿名提交、重装取回）；同一台手机上有多个账号时，
+    仅凭同一张票不能越过账号边界。没有调用账号（匿名）时仍只看票。
+    """
+    if thread_account_id is None or caller_account_id is None:
+        return True
+    return thread_account_id == caller_account_id
+
+
 def _before_clause(time_column: str, id_column: str, before: dict[str, Any] | None,
                    time_key: str, id_key: str) -> tuple[str, list[Any]]:
     """keyset 游标：严格早于 `(before.time, before.id)`。两条列表共用这一份。
@@ -595,7 +607,8 @@ class Store:
         来源与判据（收件箱与已读共用，`feedback_threads_by_*` 只是它的两种投影）：
 
         1. 取件凭据：逐对按 `threadId` 取行、用 `compare_digest` 校验哈希——不把哈希
-           比较交给 SQL 的字符串比较（那是把常量时间比较换成了提前返回）；
+           比较交给 SQL 的字符串比较（那是把常量时间比较换成了提前返回）；线程已归属
+           账号时还须与调用账号相同（匿名线程仍凭票，见 `ticket_account_allowed`）；
         2. 设备/账号：`deviceId` 相同，或 `accountId` 相同（重装重配靠账号找回）；
         3. 团队收件箱：`team_account` 非空**且**调用方自己就是团队账号时，再并上
            派生谓词 `USER_LETTER_SQL` 命中的线程（不是团队自己写的、也不是测试机型）。
@@ -612,7 +625,8 @@ class Store:
             if not thread_id or not ticket_hash or thread_id in rows:
                 continue
             row = self._row("SELECT * FROM feedbackThreads WHERE threadId=?", (thread_id,))
-            if row is not None and secrets.compare_digest(row["ticketHash"], ticket_hash):
+            if (row is not None and secrets.compare_digest(row["ticketHash"], ticket_hash)
+                    and ticket_account_allowed(row["accountId"], account_id)):
                 rows[thread_id] = row
         if device_id is not None:
             clauses = ["deviceId=?", "(accountId IS NOT NULL AND accountId=?)"]

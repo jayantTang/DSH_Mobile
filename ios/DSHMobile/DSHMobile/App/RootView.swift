@@ -126,6 +126,9 @@ struct RootView: View {
             .onChange(of: store.activeProfile?.id) { _, _ in
                 // 032：档案一换（刚配对、切到另一台电脑）就去对齐账户级状态。
                 // 挂在"主机在线"上是不够的：电脑睡着时也应当能对齐已读与开关。
+                // 信件也是账号级的：先把本机信箱换到这个账号自己的那一份。
+                FeedbackCenter.shared.activate(profileID: store.activeProfile?.id)
+                Task { await FeedbackCenter.shared.refreshInbox(force: true) }
                 Task { await AccountStateSync.shared.refresh() }
             }
             .task {
@@ -250,6 +253,8 @@ struct RootView: View {
                     enteredWorkspace = true
                     Task { await store.reconnectIfNeeded() }
                 }
+                // 启动时档案可能是 adopt 出来的（不会触发 onChange），这里补一次切换。
+                FeedbackCenter.shared.activate(profileID: store.activeProfile?.id)
                 listModel.loadCachedList()
                 // 磁盘缓存的自净：过期与超预算的转写在启动时清一次（不在热路径上做）。
                 await Task.detached {

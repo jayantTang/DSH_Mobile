@@ -7,6 +7,15 @@ import Observation
 import RelayKit
 
 
+/// 当前账号作用域的端点：附件缓存闭包在 init 时就捕获它，作用域切换后也能读到新端点。
+private final class FeedbackEndpointSource {
+    var provider: () -> FeedbackCenter.Endpoint?
+
+    init(_ provider: @escaping () -> FeedbackCenter.Endpoint?) {
+        self.provider = provider
+    }
+}
+
 /// 反馈通道在 App 侧的状态与动作：地址与令牌的来源、提交、拉取、未读口径。
 ///
 /// 拉取时机只有两个：App 回到前台、打开记录页（``applicationBecameActive()`` /
@@ -19,7 +28,9 @@ import RelayKit
 @Observable
 public final class FeedbackCenter {
 
-    public static let shared = FeedbackCenter()
+    /// 还没有活动连接时用的空作用域；不能落回旧的全局镜像。
+    public static let noAccountScopeKey = "no-account"
+    public static let shared = FeedbackCenter(scopeKey: noAccountScopeKey)
 
     /// 一次请求要用的中转地址与设备令牌。
     struct Endpoint: Sendable {
@@ -75,7 +86,8 @@ public final class FeedbackCenter {
     /// 镜像两条列表的行数上限（评审 A1 之前是两条都 300，满 300 后翻页变空操作）。
     public let rowLimits: FeedbackMirrorLimits
     private let minimumRefreshInterval: TimeInterval
-    private let endpointProvider: () -> Endpoint?
+    private let endpointSource: FeedbackEndpointSource
+    private let usesSystemEndpoint: Bool
     /// 待投递的崩溃报告（MetricKit 在下次启动交给我们）。
     private let crashArchive: CrashReportArchive
     private var mirror: FeedbackMirror
@@ -83,6 +95,10 @@ public final class FeedbackCenter {
     private var needsSeed: Bool
     /// 同一条草稿重试时复用的幂等键，见 ``clientRefForRetry()``。
     private var draftRef: String?
+    /// 当前账号作用域（连接档案 id）；nil 只是旧单测路径，不是生产状态。
+    private var scopeKey: String?
+    /// 作用域切换代数：迟到响应只有在代数没变时才允许改状态。
+    private var scopeGeneration: Int = 0
 
     #if DEBUG
     /// 截图钩子注入的额度（`-DSHFeedbackAttachmentsFile`）；发布构建里不存在这个属性。
@@ -99,15 +115,19 @@ public final class FeedbackCenter {
         crashArchive: CrashReportArchive = CrashReportArchive(),
         rowLimits: FeedbackMirrorLimits? = nil,
         attachmentDisk: FeedbackAttachmentDisk = FeedbackAttachmentDisk(),
-        pendingUploads: FeedbackPendingUploadStore = FeedbackPendingUploadStore()
+        pendingUploads: FeedbackPendingUploadStore = FeedbackPendingUploadStore(),
+        scopeKey: String? = nil
     ) {
         self.store = store
         self.attachmentDisk = attachmentDisk
         self.pendingUploads = pendingUploads
         self.rowLimits = rowLimits ?? Self.automationRowLimits() ?? .default
         self.minimumRefreshInterval = minimumRefreshInterval
-        let resolvedEndpoint = endpointProvider ?? { FeedbackCenter.systemEndpoint() }
-        self.endpointProvider = resolvedEndpoint
+        let source = FeedbackEndpointSource(
+            endpointProvider ?? { FeedbackCenter.systemEndpoint(scopeKey: scopeKey) })
+        self.endpointSource = source
+        self.usesSystemEndpoint = endpointProvider == nil
+        self.scopeKey = scopeKey
         self.attachmentCache = FeedbackAttachmentCache(
             disk: attachmentDisk,
             fetch: { attachmentId, onProgress in
@@ -120,7 +140,7 @@ public final class FeedbackCenter {
                     return bytes
                 }
                 #endif
-                guard let endpoint = resolvedEndpoint() else {
+                guard let endpoint = source.provider() else {
                     throw FeedbackClientError.network("no-relay-endpoint")
                 }
                 return try await FeedbackCenter.makeClient(endpoint)
@@ -128,20 +148,21 @@ public final class FeedbackCenter {
             }
         )
         self.crashArchive = crashArchive
-        self.mirror = store.mirror()
-        self.needsSeed = !store.mirrorExists
+        self.mirror = store.mirror(scopeKey: scopeKey)
+        self.needsSeed = !store.mirrorExists(scopeKey: scopeKey)
         #if DEBUG
         // 截图钩子（设计 M18）：注入附件额度 + 用给定镜像播种。两件都只在 DEBUG。
         if let injected = Self.automationAttachmentLimits() {
             injectedLimits = FeedbackLimits(attachments: injected)
         }
-        if let seed = Self.automationSeedMirror(), store.seedMirror(from: seed) {
+        if let seed = Self.automationSeedMirror(),
+           store.seedMirror(from: seed, scopeKey: scopeKey) {
             // 同目录下的 `attachments/<sha256>` 一并拷进下载缓存：运行器每次重装 App
             // 都会清缓存，只播镜像的话图片会显示"附件没有取到"。
             attachmentDisk.seedCache(
                 from: seed.deletingLastPathComponent()
                     .appendingPathComponent("attachments", isDirectory: true))
-            mirror = store.mirror()
+            mirror = store.mirror(scopeKey: scopeKey)
             needsSeed = false
             skipSeededRefresh = true
         }
@@ -247,15 +268,58 @@ public final class FeedbackCenter {
     static func automationRowLimits() -> FeedbackMirrorLimits? { nil }
     #endif
 
+    // MARK: - 账号作用域
+
+    /// 切到某个账号作用域：整份换入该账号的镜像、未读、已读与翻页状态。
+    ///
+    /// 只改本机视图状态，不把上一账号的镜像并进来。旧作用域在飞的请求由
+    /// ``scopeGeneration`` 拒收（见各 async 方法）。
+    public func activate(scopeKey newScope: String?) {
+        guard newScope != scopeKey else { return }
+        scopeKey = newScope
+        scopeGeneration &+= 1
+        mirror = store.mirror(scopeKey: newScope)
+        needsSeed = !store.mirrorExists(scopeKey: newScope)
+        lastRefreshedAt = nil
+        lastError = nil
+        isLoadingEarlier = false
+        loadEarlierFailed = false
+        isRefreshing = false
+        recomputeUnread()
+        if usesSystemEndpoint {
+            let key = newScope
+            endpointSource.provider = { FeedbackCenter.systemEndpoint(scopeKey: key) }
+        }
+    }
+
+    /// 按活动连接的档案切账号。未连接时用空作用域，不回退到上一台电脑。
+    public func activate(profileID: UUID?) {
+        activate(scopeKey: profileID?.uuidString ?? Self.noAccountScopeKey)
+    }
+
     // MARK: - 地址与令牌
 
-    /// 有 profile 就用最近连过的那个的地址与设备令牌（取法与
-    /// `APNSRegistrar.currentRelay()` 一致）；没有 profile 就用编译期注入的默认地址、
-    /// 匿名提交——这正是"没走中转的用户也能提意见"那条路径。
-    static func systemEndpoint() -> Endpoint? {
+    /// 按当前账号作用域取地址与设备令牌；不再按「最近连过的档案」猜一个账号。
+    /// 作用域还没对上档案（或不是中转档案）时只走默认地址的匿名提交。
+    static func systemEndpoint(scopeKey: String? = nil) -> Endpoint? {
+        if let scopeKey {
+            guard let profile = ConnectionProfile.persistedProfiles().first(where: {
+                $0.id.uuidString == scopeKey
+            }) else { return anonymousEndpoint() }
+            if case .relay(let relayURL, _) = profile.transport,
+               let secret = Keychain.get(profile.secretAccount), !secret.isEmpty {
+                return Endpoint(url: relayURL, deviceToken: secret)
+            }
+            return anonymousEndpoint()
+        }
+        // nil 是旧单测的未分作用域路径，保留原行为。
         if let paired = pairedRelay() {
             return Endpoint(url: paired.url, deviceToken: paired.token)
         }
+        return anonymousEndpoint()
+    }
+
+    private static func anonymousEndpoint() -> Endpoint? {
         guard let url = URL(string: AppConfig.relayURL) else { return nil }
         return Endpoint(url: url, deviceToken: nil)
     }
@@ -302,9 +366,11 @@ public final class FeedbackCenter {
         subject: String? = nil,
         attachments: [FeedbackPreparedAttachment] = []
     ) async throws -> FeedbackTicket {
-        guard let endpoint = endpointProvider() else {
+        guard let endpoint = endpointSource.provider() else {
             throw FeedbackClientError.network("no-relay-endpoint")
         }
+        let submissionScope = scopeKey
+        let submissionGeneration = scopeGeneration
         isSubmitting = true
         defer { isSubmitting = false }
         let info = Self.technicalInfo
@@ -328,24 +394,26 @@ public final class FeedbackCenter {
             draftRef = nil
             if !ticket.ticketKey.isEmpty {
                 do {
-                    try store.save(ticket)
+                    try store.save(ticket, scopeKey: submissionScope)
                 } catch {
                     // 凭据没进 Keychain：这条反馈已经发出去了，但重装后本机取不回来。
                     feedbackLog("ticket store failed: \(error)")
                 }
             }
-            mirror.insert(threadId: ticket.threadId, subject: kept,
-                          createdAt: ticket.createdAt ?? Date())
-            persistMirror()
-            lastError = nil
+            if submissionGeneration == scopeGeneration {
+                mirror.insert(threadId: ticket.threadId, subject: kept,
+                              createdAt: ticket.createdAt ?? Date())
+                persistMirror()
+                lastError = nil
+            }
             return ticket
         case .failed(let failure):
             let error = FeedbackSendJob.clientError(for: failure)
-            lastError = error
+            if submissionGeneration == scopeGeneration { lastError = error }
             throw error
         case .cancelled:
             let error = FeedbackClientError.network("send-cancelled")
-            lastError = error
+            if submissionGeneration == scopeGeneration { lastError = error }
             throw error
         }
     }
@@ -361,7 +429,7 @@ public final class FeedbackCenter {
     public func flushCrashReports() async -> Int {
         let pending = crashArchive.pending()
         guard !pending.isEmpty else { return 0 }
-        guard let endpoint = endpointProvider() else { return 0 }
+        guard let endpoint = endpointSource.provider() else { return 0 }
         var sent = 0
         for report in pending {
             do {
@@ -391,10 +459,11 @@ public final class FeedbackCenter {
     /// 成功后刷新让该线程回到最新口径。失败按现有 ``FeedbackClientError`` 抛出。
     public func reply(to threadId: String, text: String,
                       attachments: [FeedbackPreparedAttachment] = []) async throws {
-        guard let endpoint = endpointProvider() else {
+        guard let endpoint = endpointSource.provider() else {
             lastError = .network("no-relay-endpoint")
             throw FeedbackClientError.network("no-relay-endpoint")
         }
+        let generation = scopeGeneration
         do {
             let info = Self.technicalInfo
             let job = FeedbackSendJob(
@@ -414,13 +483,16 @@ public final class FeedbackCenter {
             }
         } catch {
             // 用户可见文案在 Domain 层产出：界面只读 `lastError`，不必认识协议层的错误映射。
-            if let classified = error as? FeedbackClientError {
-                lastError = classified
-            } else {
-                lastError = .network(LinkErrors.describe(error))
+            if generation == scopeGeneration {
+                if let classified = error as? FeedbackClientError {
+                    lastError = classified
+                } else {
+                    lastError = .network(LinkErrors.describe(error))
+                }
             }
             throw error
         }
+        guard generation == scopeGeneration else { return }
         lastError = nil
         await refreshInbox(force: true)
     }
@@ -453,7 +525,7 @@ public final class FeedbackCenter {
         attachments: [FeedbackPreparedAttachment] = [],
         reply: (threadId: String, ticketKey: String?)? = nil
     ) -> FeedbackSendJob? {
-        guard let endpoint = endpointProvider() else { return nil }
+        guard let endpoint = endpointSource.provider() else { return nil }
         let info = Self.technicalInfo
         let title = subject?.trimmingCharacters(in: .whitespacesAndNewlines)
         return FeedbackSendJob(
@@ -478,7 +550,7 @@ public final class FeedbackCenter {
         )
         if !ticket.ticketKey.isEmpty {
             do {
-                try store.save(ticket)
+                try store.save(ticket, scopeKey: scopeKey)
             } catch {
                 feedbackLog("ticket store failed: \(error)")
             }
@@ -521,14 +593,17 @@ public final class FeedbackCenter {
         guard !isRefreshing else { return }
         if !force, let last = lastRefreshedAt,
            Date().timeIntervalSince(last) < minimumRefreshInterval { return }
-        guard let endpoint = endpointProvider() else {
+        guard let endpoint = endpointSource.provider() else {
             lastError = .network("no-relay-endpoint")
             return
         }
+        let generation = scopeGeneration
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer { if generation == scopeGeneration { isRefreshing = false } }
         do {
-            let inbox = try await client(endpoint).inbox(tickets: store.tickets())
+            let inbox = try await client(endpoint).inbox(
+                tickets: store.tickets(scopeKey: scopeKey))
+            guard generation == scopeGeneration else { return }
             mirror = mirror.refreshing(with: inbox, seedingReadState: needsSeed, rowLimits: rowLimits)
             if !inbox.isVersion2 {
                 // v1 回落（旧服务端、或服务端单侧回滚到 v1）：响应里没有分页字段，
@@ -542,10 +617,13 @@ public final class FeedbackCenter {
             lastRefreshedAt = Date()
         } catch let error as FeedbackClientError {
             // 离线：保留上一次拉到的镜像与未读，不清、不崩。
+            guard generation == scopeGeneration else { return }
             lastError = error
         } catch {
+            guard generation == scopeGeneration else { return }
             lastError = .network(String(describing: error))
         }
+        guard generation == scopeGeneration else { return }
         recomputeUnread()
     }
 
@@ -555,17 +633,18 @@ public final class FeedbackCenter {
     /// 旧服务端没有分页（两路游标都是 nil），此方法不发请求，`hasEarlier` 为 false。
     public func loadEarlier() async {
         guard !isLoadingEarlier, let kind = earlierPage else { return }
-        guard let endpoint = endpointProvider() else {
+        guard let endpoint = endpointSource.provider() else {
             lastError = .network("no-relay-endpoint")
             loadEarlierFailed = true
             return
         }
+        let generation = scopeGeneration
         isLoadingEarlier = true
         loadEarlierFailed = false
-        defer { isLoadingEarlier = false }
+        defer { if generation == scopeGeneration { isLoadingEarlier = false } }
         do {
             let inbox = try await client(endpoint).inbox(
-                tickets: store.tickets(),
+                tickets: store.tickets(scopeKey: scopeKey),
                 // 每页都带两路首页（协议 §2.3.4 的约定）。F10：这里曾经只取线程那一路
                 // （`notices:false`），服务端于是回一个"通知没有更多"的页，把本地通知
                 // 游标覆盖成到底；现在按文档口径两路都取，游标更新由 `covering` 限定。
@@ -574,15 +653,18 @@ public final class FeedbackCenter {
                 noticePage: kind == .notices
                     ? FeedbackPageRequest(before: mirror.noticesPage?.nextBefore) : nil
             )
+            guard generation == scopeGeneration else { return }
             mirror = mirror.refreshing(with: inbox, seedingReadState: false, rowLimits: rowLimits,
                                        covering: kind == .threads ? .threads : .notices)
             persistMirror()
             lastError = nil
             recomputeUnread()
         } catch let error as FeedbackClientError {
+            guard generation == scopeGeneration else { return }
             lastError = error
             loadEarlierFailed = true
         } catch {
+            guard generation == scopeGeneration else { return }
             lastError = .network(String(describing: error))
             loadEarlierFailed = true
         }
@@ -608,7 +690,7 @@ public final class FeedbackCenter {
     /// 用户真正打开了某条线程：此时才标记已读并记本机已读。
     public func openThread(_ threadId: String) async {
         await markRead(threadIds: [threadId], noticeIds: [],
-                       tickets: [store.ticket(for: threadId)].compactMap { $0 })
+                       tickets: [store.ticket(for: threadId, scopeKey: scopeKey)].compactMap { $0 })
     }
 
     /// 用户真正打开了某条通知（正文已经拿到之后才调；取正文失败时不要调它——
@@ -619,19 +701,24 @@ public final class FeedbackCenter {
 
     /// 服务端确认过才算读过；离线或失败时**不动**本机已读集合，角标保持原样。
     private func markRead(threadIds: [String], noticeIds: [String], tickets: [FeedbackTicket]) async {
-        guard let endpoint = endpointProvider() else { return }
+        guard let endpoint = endpointSource.provider() else { return }
+        let generation = scopeGeneration
         do {
             let remaining = try await client(endpoint).markRead(
                 threadIds: threadIds, noticeIds: noticeIds, tickets: tickets
             )
+            guard generation == scopeGeneration else { return }
             mirror.serverUnreadCount = remaining
         } catch let error as FeedbackClientError {
+            guard generation == scopeGeneration else { return }
             lastError = error
             return
         } catch {
+            guard generation == scopeGeneration else { return }
             lastError = .network(String(describing: error))
             return
         }
+        guard generation == scopeGeneration else { return }
         mirror.markRead(threadIds: threadIds, noticeIds: noticeIds)
         persistMirror()
         lastError = nil
@@ -659,10 +746,11 @@ public final class FeedbackCenter {
     /// 其余（含网络不通）都算"还能重试"。调用方**不得**在失败后标记已读。
     @discardableResult
     public func fetchNotice(_ noticeId: String) async throws -> FeedbackNotice {
-        guard let endpoint = endpointProvider() else {
+        guard let endpoint = endpointSource.provider() else {
             lastError = .network("no-relay-endpoint")
             throw FeedbackClientError.network("no-relay-endpoint")
         }
+        let generation = scopeGeneration
         do {
             let notice = try await client(endpoint).notice(noticeId: noticeId)
             // F7：详情没带正文是契约异常，按失败处理——不能把"空正文"缓存成
@@ -670,15 +758,18 @@ public final class FeedbackCenter {
             guard let body = notice.body else {
                 throw FeedbackClientError.decoding("feedback/notice answered without a body")
             }
+            guard generation == scopeGeneration else { return notice }
             mirror.storeBody(of: notice, cachedBody: body, noticeLimit: rowLimits.notices)
             persistMirror()
             lastError = nil
             return notice
         } catch {
-            if let classified = error as? FeedbackClientError {
-                lastError = classified
-            } else {
-                lastError = .network(LinkErrors.describe(error))
+            if generation == scopeGeneration {
+                if let classified = error as? FeedbackClientError {
+                    lastError = classified
+                } else {
+                    lastError = .network(LinkErrors.describe(error))
+                }
             }
             throw error
         }
@@ -696,16 +787,16 @@ public final class FeedbackCenter {
 
     /// 一条线程的取件凭据（用户侧回信要用它证明归属；团队侧没有也能回）。
     public func ticket(for threadId: String) -> FeedbackTicket? {
-        store.ticket(for: threadId)
+        store.ticket(for: threadId, scopeKey: scopeKey)
     }
 
     /// 本机保存了几条取件凭据。0 表示这台手机没有历史记录可取（换机且未配对）。
-    public var storedTicketCount: Int { store.tickets().count }
+    public var storedTicketCount: Int { store.tickets(scopeKey: scopeKey).count }
 
     /// 设置页「清除本地缓存」调用：清镜像与已读标记，**保留** Keychain 凭据；
     /// 下次拉取按服务端的已读状态补种，记录会自己回来。
     public func clearLocalMirror() {
-        store.clearMirror()
+        store.clearMirror(scopeKey: scopeKey)
         // 附件的两份字节（下载缓存 + 发送暂存）与待上传队列一起清：这是**唯一**入口。
         attachmentDisk.clear()
         attachmentCache.clear()
@@ -777,7 +868,7 @@ public final class FeedbackCenter {
 
     private func persistMirror() {
         do {
-            try store.save(mirror)
+            try store.save(mirror, scopeKey: scopeKey)
         } catch {
             feedbackLog("mirror save failed: \(error)")
         }

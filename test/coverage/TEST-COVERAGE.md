@@ -2,7 +2,7 @@
 
 > 由 `node test/coverage/check-test-coverage.mjs` 生成。✅ 精确测试；🔵 静态策略；✍️ 人工待验收；🟠 只是套件级映射，不得当作已完成。
 
-汇总：共 75 条 · ✅ verified 57 · 🔵 static 5 · ✍️ manual 0 · 🟡 partial 0 · 🟠 suite-only 13 · ❌ gap 0
+汇总：共 76 条 · ✅ verified 58 · 🔵 static 5 · ✍️ manual 0 · 🟡 partial 0 · 🟠 suite-only 13 · ❌ gap 0
 
 | SR | 状态 | 精确测试证据 | 负责套件 | 缺口 |
 |---|---|---|---|---|
@@ -51,6 +51,7 @@
 | SR-05.01 | ✅ verified | `ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackDraftLengthTests.swift`：`FeedbackDraftLengthTests` | `requirements`、`mail` |  |
 | SR-05.02 | ✅ verified | `ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackCenterTests.swift`：`FeedbackCenterTests` | `requirements`、`ios-modules`、`mail` |  |
 | SR-05.03 | ✅ verified | `ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackAttachmentLoaderTests.swift`：`FeedbackAttachmentLoaderTests` | `requirements`、`mail` |  |
+| SR-05.04 | ✅ verified | `ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackAccountScopeTests.swift`：`test_switching_scope_swaps_mirror_unread_and_read_state_without_mixing`<br>`ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackAccountScopeTests.swift`：`test_inflight_response_from_old_scope_cannot_overwrite_new_scope`<br>`mail/tests/test_team_isolation.py`：`test_a_ticket_does_not_cross_accounts`<br>`mail/tests/test_team_isolation.py`：`test_an_anonymous_thread_ticket_is_still_usable_from_an_account` | `requirements` |  |
 | SR-06.01 | ✅ verified | `test/acceptance/13-settings-permission.md`：`TC-MOB-205` | `requirements`、`ios-modules`、`ui-settings-permission` |  |
 | SR-06.02 | ✅ verified | `ios/DSHMobile/Modules/Features/Settings/Tests/DomainTests/SettingsCredentialTests.swift`：`test_credential_writes_require_a_connected_settings_host` | `requirements`、`ios-modules` |  |
 | SR-06.03 | ✅ verified | `ios/DSHMobile/DSHMobileUITests/SettingsCacheClearTests.swift`：`testClearCacheShowsTheClearedState` | `requirements`、`ios-modules`、`policy-static` |  |

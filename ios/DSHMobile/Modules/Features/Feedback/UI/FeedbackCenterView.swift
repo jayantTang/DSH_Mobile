@@ -248,7 +248,24 @@ public struct FeedbackCenterView: View {
             thread.incomingLetter.map { InboxItem.reply(thread, $0) }
         }
         let notices = center.notices.map { InboxItem.notice($0) }
-        return (replies + notices).sorted { $0.createdAt > $1.createdAt }
+        // 未读必须能找到：未读置顶，同类里再按时间倒序。同时间用 id 定序，
+        // 两次刷新不能来回抖（通知与线程的 id 各自唯一）。
+        return (replies + notices).sorted { lhs, rhs in
+            let lhsUnread = isUnread(lhs)
+            let rhsUnread = isUnread(rhs)
+            if lhsUnread != rhsUnread { return lhsUnread }
+            if lhs.createdAt != rhs.createdAt { return lhs.createdAt > rhs.createdAt }
+            return lhs.id > rhs.id
+        }
+    }
+
+    private func isUnread(_ item: InboxItem) -> Bool {
+        switch item {
+        case .reply(_, let message):
+            return center.isUnread(messageId: message.messageId)
+        case .notice(let notice):
+            return center.isUnread(noticeId: notice.noticeId)
+        }
     }
 }
 

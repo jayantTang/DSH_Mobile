@@ -42,15 +42,19 @@ public final class LoopbackHTTPStub: @unchecked Sendable {
     public struct Answer: Sendable, Equatable {
         public let status: Int
         public let body: String
+        /// 响应前先等这么久：复现「旧作用域的请求还在飞，账号已切换」。
+        public let delay: TimeInterval
 
-        public init(status: Int = 200, body: String) {
+        public init(status: Int = 200, body: String, delay: TimeInterval = 0) {
             self.status = status
             self.body = body
+            self.delay = delay
         }
 
         /// A `200` answer whose body is the given JSON text.
-        public static func json(_ raw: String, status: Int = 200) -> Answer {
-            Answer(status: status, body: raw)
+        public static func json(_ raw: String, status: Int = 200,
+                                delay: TimeInterval = 0) -> Answer {
+            Answer(status: status, body: raw, delay: delay)
         }
     }
 
@@ -287,6 +291,7 @@ public final class LoopbackHTTPStub: @unchecked Sendable {
         let answer = take(headers: headers, path: path)
         lock.unlock()
 
+        if answer.delay > 0 { Thread.sleep(forTimeInterval: answer.delay) }
         send(fd, answer)
     }
 

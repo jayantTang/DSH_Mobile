@@ -536,5 +536,23 @@
       "path": "plugins/mobile-link/test/client-bundle.test.js",
       "contains": "DSH 0.3：补齐三个目录流程占用并注册 directory.browser → browse.web 的统一入口"
     }
+  ],
+  "SR-05.04": [
+    {
+      "path": "ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackAccountScopeTests.swift",
+      "contains": "test_switching_scope_swaps_mirror_unread_and_read_state_without_mixing"
+    },
+    {
+      "path": "ios/DSHMobile/Modules/Features/Feedback/Tests/DomainTests/FeedbackAccountScopeTests.swift",
+      "contains": "test_inflight_response_from_old_scope_cannot_overwrite_new_scope"
+    },
+    {
+      "path": "mail/tests/test_team_isolation.py",
+      "contains": "test_a_ticket_does_not_cross_accounts"
+    },
+    {
+      "path": "mail/tests/test_team_isolation.py",
+      "contains": "test_an_anonymous_thread_ticket_is_still_usable_from_an_account"
+    }
   ]
 }

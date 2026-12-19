@@ -17,6 +17,11 @@ public struct FeedbackLocalStore: Sendable {
 
     /// Keychain 里那份凭据的名字；与现有 `profile-<uuid>` 同一套 `Keychain`。
     static let ticketsAccount = "feedback.tickets"
+    /// 按账号作用域分开的 Keychain 键：默认（未接入账号的旧路径）仍用原名。
+    static func ticketsAccountName(scopeKey: String?) -> String {
+        guard let scopeKey, !scopeKey.isEmpty else { return ticketsAccount }
+        return "\(ticketsAccount).\(scopeKey)"
+    }
     /// 最多保留多少条凭据。判定在 DSHKit（`FeedbackTicketList.cap`），这里只是给调用点留个名字。
     static var maxTickets: Int { FeedbackTicketList.cap }
 
@@ -45,8 +50,14 @@ public struct FeedbackLocalStore: Sendable {
             .appendingPathComponent("feedback", isDirectory: true)
     }
 
-    static func mirrorURL(root: URL? = nil) -> URL {
-        (root ?? defaultRoot).appendingPathComponent("inbox.json")
+    static func mirrorURL(root: URL? = nil, scopeKey: String? = nil) -> URL {
+        let base = root ?? defaultRoot
+        guard let scopeKey, !scopeKey.isEmpty else {
+            return base.appendingPathComponent("inbox.json")
+        }
+        return base.appendingPathComponent("accounts", isDirectory: true)
+            .appendingPathComponent(scopeKey, isDirectory: true)
+            .appendingPathComponent("inbox.json")
     }
 
     // MARK: - 取件凭据（Keychain）
@@ -54,19 +65,20 @@ public struct FeedbackLocalStore: Sendable {
     /// 本机保存的凭据，按时间倒序；坏数据当作没有，不让一条解析失败挡住整个记录页。
     ///
     /// 排序、去重、截断、坏数据容忍都在 DSHKit（`FeedbackTicketList`，有单测）；这里只读 Keychain。
-    public func tickets() -> [FeedbackTicket] {
-        FeedbackTicketList.decode(ticketReader(Self.ticketsAccount))
+    public func tickets(scopeKey: String? = nil) -> [FeedbackTicket] {
+        FeedbackTicketList.decode(ticketReader(Self.ticketsAccountName(scopeKey: scopeKey)))
     }
 
     /// 记下一条凭据（同线程覆盖旧的），并把最旧的挤出去。
-    public func save(_ ticket: FeedbackTicket) throws {
-        let merged = FeedbackTicketList.saving(ticket, into: tickets())
+    public func save(_ ticket: FeedbackTicket, scopeKey: String? = nil) throws {
+        let merged = FeedbackTicketList.saving(ticket, into: tickets(scopeKey: scopeKey))
         // Keychain 存字符串；凭据只含 base64url 与 UUID，UTF-8 往返无损。
-        try ticketWriter(Self.ticketsAccount, FeedbackTicketList.encode(merged))
+        try ticketWriter(Self.ticketsAccountName(scopeKey: scopeKey),
+                         FeedbackTicketList.encode(merged))
     }
 
-    public func ticket(for threadId: String) -> FeedbackTicket? {
-        tickets().first { $0.threadId == threadId }
+    public func ticket(for threadId: String, scopeKey: String? = nil) -> FeedbackTicket? {
+        tickets(scopeKey: scopeKey).first { $0.threadId == threadId }
     }
 
     /// 清凭据。清掉之后这台手机上的历史反馈不可恢复。
@@ -85,16 +97,22 @@ public struct FeedbackLocalStore: Sendable {
         FileManager.default.fileExists(atPath: Self.mirrorURL(root: root).path)
     }
 
-    public func mirror() -> FeedbackMirror {
-        guard let data = try? Data(contentsOf: Self.mirrorURL(root: root)),
+    /// 这一账号作用域的镜像是否存在（首次进这个账号要按服务端补种已读）。
+    public func mirrorExists(scopeKey: String?) -> Bool {
+        FileManager.default.fileExists(
+            atPath: Self.mirrorURL(root: root, scopeKey: scopeKey).path)
+    }
+
+    public func mirror(scopeKey: String? = nil) -> FeedbackMirror {
+        guard let data = try? Data(contentsOf: Self.mirrorURL(root: root, scopeKey: scopeKey)),
               let mirror = try? Self.decoder.decode(FeedbackMirror.self, from: data)
         else { return FeedbackMirror() }
         return mirror
     }
 
     /// 原子写：掉电或被杀时留下一份完整可读的旧文件，而不是半截 JSON。
-    public func save(_ mirror: FeedbackMirror) throws {
-        let url = Self.mirrorURL(root: root)
+    public func save(_ mirror: FeedbackMirror, scopeKey: String? = nil) throws {
+        let url = Self.mirrorURL(root: root, scopeKey: scopeKey)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         try Self.encoder.encode(mirror).write(to: url, options: .atomic)
@@ -104,8 +122,8 @@ public struct FeedbackLocalStore: Sendable {
     /// 截图钩子（`-DSHFeedbackSeedMirror <绝对路径>`，设计 M18）：把给定的镜像 JSON
     /// 覆盖到本机镜像位置。只在 DEBUG 构建里存在——发布版没有这条路径。
     @discardableResult
-    func seedMirror(from source: URL) -> Bool {
-        let destination = Self.mirrorURL(root: root)
+    func seedMirror(from source: URL, scopeKey: String? = nil) -> Bool {
+        let destination = Self.mirrorURL(root: root, scopeKey: scopeKey)
         do {
             try FileManager.default.createDirectory(
                 at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -119,8 +137,9 @@ public struct FeedbackLocalStore: Sendable {
     #endif
 
     /// 清镜像与已读标记，**保留** Keychain 凭据；下次拉取会重新填充。
-    public func clearMirror() {
-        try? FileManager.default.removeItem(at: Self.mirrorURL(root: root))
+    public func clearMirror(scopeKey: String? = nil) {
+        try? FileManager.default.removeItem(
+            at: Self.mirrorURL(root: root, scopeKey: scopeKey))
     }
 
     /// 时间戳一律毫秒 int，与 relay 的写法一致，落盘 JSON 与线上 body 读法相同。

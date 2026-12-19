@@ -132,6 +132,45 @@ async def test_a_letter_is_not_reachable_through_someone_elses_ticket(client, st
     assert [t["threadId"] for t in body["threads"]] == [my_ticket["threadId"]]
 
 
+async def test_a_ticket_does_not_cross_accounts(client, store):
+    """同一张合法取件凭据，换了账号也不能读已归属账号的线程（同账号与匿名仍可用）。"""
+    author = register_device(client, account_id=AUTHOR)
+    other = register_device(client, account_id=OTHER)
+    submitted = await client.post("/feedback/submit", json={"text": "账号内的信"},
+                                  headers=device_headers(author))
+    letter = await submitted.json()
+    ticket = {"threadId": letter["threadId"], "ticketKey": letter["ticketKey"]}
+
+    response = await client.post("/feedback/inbox", json={"tickets": [ticket]},
+                                 headers=device_headers(other))
+    assert response.status == 200
+    assert (await response.json())["threads"] == [], "别的账号持票也不得读到"
+
+    response = await client.post("/feedback/inbox", json={"tickets": [ticket]},
+                                 headers=device_headers(author))
+    assert [t["threadId"] for t in (await response.json())["threads"]] == [letter["threadId"]]
+
+    anonymous = await client.post("/feedback/inbox", json={"tickets": [ticket]})
+    assert [t["threadId"] for t in (await anonymous.json())["threads"]] == [letter["threadId"]]
+
+    append = await client.post("/feedback/append", json={
+        "threadId": letter["threadId"], "ticketKey": letter["ticketKey"], "text": "越权写一句"},
+        headers=device_headers(other))
+    assert append.status == 404
+    assert (await append.json())["error"]["code"] == "feedback/not-found"
+
+
+async def test_an_anonymous_thread_ticket_is_still_usable_from_an_account(client):
+    """匿名线程没有账号可归属，取件凭据仍能取；不因调用方带了账号而失效。"""
+    letter = await feedback_ticket(client, text="匿名写的信")
+    other = register_device(client, account_id=OTHER)
+    response = await client.post("/feedback/inbox", json={"tickets": [{
+        "threadId": letter["threadId"], "ticketKey": letter["ticketKey"]}]},
+        headers=device_headers(other))
+    assert response.status == 200
+    assert [t["threadId"] for t in (await response.json())["threads"]] == [letter["threadId"]]
+
+
 async def test_notices_are_only_delivered_to_the_named_accounts(client, store):
     team = register_device(client, account_id=TEAM)
     other = register_device(client, account_id=OTHER)

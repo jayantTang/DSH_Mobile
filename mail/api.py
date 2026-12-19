@@ -36,7 +36,7 @@ import attachments as attachment_files
 from store import (ATTACHMENT_ROLES, DEFAULT_ATTACHMENT_ROLE, DEFAULT_FEEDBACK_FORMAT,
                    MAX_SUBJECT_CHARS, Conflict, EmptyLetter, QuotaExceeded, SealedLetter,
                    Store, StoreError, clean_feedback_format, is_user_letter, my_side,
-                   my_unread, page_thread_rows, sha256_hex)
+                   my_unread, page_thread_rows, sha256_hex, ticket_account_allowed)
 
 LOGGER = logging.getLogger("mail.http")
 
@@ -1119,12 +1119,14 @@ async def _authorize_thread(request: web.Request, store: Store, thread_id: str,
     **给了但错的凭据不因为兜底而放行**：凭据没命中时才按设备/团队判。
     """
     ticket_hash = sha256_hex(ticket) if ticket else None
+    caller_account_id = device.get("accountId") if device else None
     thread = None
     ticket_ok = False
     if ticket_hash is not None:
         thread = await asyncio.to_thread(store.feedback_thread, thread_id, ticket_hash,
                                          messages_per_thread=0)
-        ticket_ok = thread is not None
+        ticket_ok = (thread is not None
+                     and ticket_account_allowed(thread.get("accountId"), caller_account_id))
     if thread is None:
         thread = await asyncio.to_thread(store.feedback_thread, thread_id, None,
                                          messages_per_thread=0)
